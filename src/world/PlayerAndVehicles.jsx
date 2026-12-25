@@ -1,0 +1,706 @@
+import React, { useEffect, useMemo, useRef } from 'react';
+import * as THREE from 'three';
+import { useFrame, useThree } from '@react-three/fiber';
+import { useAnimations, useGLTF, useTexture } from '@react-three/drei';
+import { CapsuleCollider, CuboidCollider, RigidBody } from '@react-three/rapier';
+import { SkeletonUtils } from 'three-stdlib';
+import { CITY_BOUNDS, DISTRICTS } from '../data/districts';
+
+function CyberMotorcycle() {
+  const [carbonMap, carbonNorm] = useTexture(['/textures/Carbon.png', '/textures/Carbon_Normal.png']);
+  return (
+    <group>
+      {/* Front & Rear Tires + Alloy Rims + Brake Rotors */}
+      {[0.82, -0.82].map((wz, idx) => (
+        <group key={idx} position={[0, 0.36, wz]}>
+          <mesh rotation={[0, 0, Math.PI / 2]} castShadow>
+            <cylinderGeometry args={[0.36, 0.36, 0.24, 24]} />
+            <meshStandardMaterial color="#111827" roughness={0.85} metalness={0.1} />
+          </mesh>
+          <mesh rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.23, 0.23, 0.25, 20]} />
+            <meshStandardMaterial color="#475569" metalness={0.85} roughness={0.25} />
+          </mesh>
+          <mesh position={[0.13, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
+            <torusGeometry args={[0.19, 0.015, 8, 20]} />
+            <meshStandardMaterial color="#94a3b8" metalness={0.9} roughness={0.2} />
+          </mesh>
+        </group>
+      ))}
+      {/* Carbon-Fiber Fairing & Fuel Tank */}
+      <mesh position={[0, 0.66, 0.12]} rotation={[0.12, 0, 0]} castShadow>
+        <boxGeometry args={[0.44, 0.34, 1.35]} />
+        <meshStandardMaterial map={carbonMap} normalMap={carbonNorm} color="#1e293b" metalness={0.65} roughness={0.28} />
+      </mesh>
+      <mesh position={[0, 0.84, 0.35]} rotation={[0.38, 0, 0]} castShadow>
+        <boxGeometry args={[0.42, 0.24, 0.56]} />
+        <meshStandardMaterial color="#0f172a" metalness={0.82} roughness={0.18} />
+      </mesh>
+      {/* Seat */}
+      <mesh position={[0, 0.8, -0.35]} rotation={[-0.08, 0, 0]} castShadow>
+        <boxGeometry args={[0.32, 0.12, 0.58]} />
+        <meshStandardMaterial color="#18181b" roughness={0.9} />
+      </mesh>
+      {/* Twin Front Forks & Handlebars */}
+      {[-0.14, 0.14].map((fx, i) => (
+        <mesh key={i} position={[fx, 0.72, 0.65]} rotation={[-0.36, 0, 0]} castShadow>
+          <cylinderGeometry args={[0.028, 0.028, 0.76, 10]} />
+          <meshStandardMaterial color="#94a3b8" metalness={0.9} roughness={0.18} />
+        </mesh>
+      ))}
+      <mesh position={[0, 1.04, 0.5]} rotation={[0, 0, Math.PI / 2]}>
+        <cylinderGeometry args={[0.022, 0.022, 0.68, 10]} />
+        <meshStandardMaterial color="#0f172a" metalness={0.85} roughness={0.25} />
+      </mesh>
+      {/* Dual Exhaust Pipes */}
+      {[-0.18, 0.18].map((ex, i) => (
+        <mesh key={i} position={[ex, 0.42, -0.68]} rotation={[Math.PI / 2 - 0.12, 0, 0]}>
+          <cylinderGeometry args={[0.042, 0.05, 0.65, 10]} />
+          <meshStandardMaterial color="#64748b" metalness={0.9} roughness={0.22} />
+        </mesh>
+      ))}
+      {/* LED Headlight & Taillight */}
+      <mesh position={[0, 0.82, 0.82]}>
+        <boxGeometry args={[0.24, 0.09, 0.05]} />
+        <meshStandardMaterial color="#e0f2fe" emissive="#00f5d4" emissiveIntensity={1.6} />
+      </mesh>
+      <mesh position={[0, 0.76, -0.78]}>
+        <boxGeometry args={[0.24, 0.07, 0.05]} />
+        <meshStandardMaterial color="#ef4444" emissive="#ef4444" emissiveIntensity={1.8} />
+      </mesh>
+    </group>
+  );
+}
+
+// Normalizes a GLB model so its bottom rests at y=0, centered in XZ, scaled to targetLength along Z
+export function useNormalizedGLB(url, targetLength) {
+  const { scene } = useGLTF(url);
+  return useMemo(() => {
+    const cloned = SkeletonUtils.clone(scene);
+    cloned.traverse((obj) => {
+      if (obj.isMesh) {
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+      }
+    });
+    const box = new THREE.Box3().setFromObject(cloned);
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    box.getSize(size);
+    box.getCenter(center);
+
+    const maxHoriz = Math.max(size.x, size.z) || 1;
+    const scale = targetLength / maxHoriz;
+    cloned.scale.setScalar(scale);
+
+    // Recompute bounds after scaling
+    const scaledBox = new THREE.Box3().setFromObject(cloned);
+    const scaledCenter = new THREE.Vector3();
+    scaledBox.getCenter(scaledCenter);
+    cloned.position.x -= scaledCenter.x;
+    cloned.position.z -= scaledCenter.z;
+    cloned.position.y -= scaledBox.min.y;
+
+    return cloned;
+  }, [scene, targetLength]);
+}
+
+export default function PlayerAndVehicles({
+  paused,
+  nightAmount,
+  teleportRequest,
+  onTeleportHandled,
+  certFramesMetaRef,
+  onOpenDistrict,
+  onOpenCert,
+  onTelemetry,
+  mobileInputRef,
+  cameraSensitivity = 1,
+}) {
+  const { camera, gl, scene } = useThree();
+
+  // Load Rigged Soldier GLB for realistic full-body human Cyber Warrior
+  const soldierGltf = useGLTF('/models/Soldier.glb');
+  const soldierScene = useMemo(() => {
+    const cloned = SkeletonUtils.clone(soldierGltf.scene);
+    cloned.traverse((obj) => {
+      if (obj.isMesh) {
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+        if (obj.material) {
+          obj.material = obj.material.clone();
+          const mName = (obj.material.name || '').toLowerCase();
+          if (mName.includes('visor')) {
+            // Subtle cyberpunk visor glow
+            obj.material.color = new THREE.Color('#0ea5e9');
+            obj.material.emissive = new THREE.Color('#00f5d4');
+            obj.material.emissiveIntensity = 1.4;
+            obj.material.roughness = 0.15;
+            obj.material.metalness = 0.85;
+          } else {
+            // Modern black tactical streetwear finish
+            obj.material.color = new THREE.Color('#1a1f29');
+            obj.material.roughness = 0.65;
+            obj.material.metalness = 0.25;
+          }
+        }
+      }
+    });
+    return cloned;
+  }, [soldierGltf]);
+
+  const soldierVisualRef = useRef();
+  const { actions } = useAnimations(soldierGltf.animations, soldierVisualRef);
+  const currentAnimRef = useRef('Idle');
+
+  // Load driveable GLB Sports Car
+  const sportsCarModel = useNormalizedGLB('/models/CarConcept.glb', 4.5);
+
+  const playerRbRef = useRef();
+  const carRbRef = useRef();
+  const bikeRbRef = useRef();
+  const carLightRef = useRef();
+
+  const stateRef = useRef({
+    yaw: Math.PI, // Soldier faces -Z in local space; Math.PI faces +Z or 0 faces -Z
+    camYaw: 0,
+    camPitch: 0.28,
+    camDist: 7.2,
+    onGround: true,
+    inVehicle: null, // null | 'car' | 'bike'
+    carPos: new THREE.Vector3(10, 0.2, 12),
+    carYaw: Math.PI,
+    carSpeed: 0,
+    bikePos: new THREE.Vector3(-10, 0.2, 12),
+    bikeYaw: Math.PI,
+    bikeSpeed: 0,
+    bikeLean: 0,
+    lastTelemetry: 0,
+  });
+
+  const keysRef = useRef({});
+  const dragRef = useRef({ active: false, x: 0, y: 0 });
+  const raycasterRef = useRef(new THREE.Raycaster());
+
+  // Initialize Idle animation cleanly
+  useEffect(() => {
+    const idleAction = actions?.Idle;
+    if (idleAction) {
+      idleAction.reset().fadeIn(0.2).play();
+      currentAnimRef.current = 'Idle';
+    }
+  }, [actions]);
+
+  // Handle fast-travel teleport from Map / HUD
+  useEffect(() => {
+    if (!teleportRequest) return;
+    const d = DISTRICTS.find((item) => item.id === teleportRequest.districtId);
+    if (d && playerRbRef.current) {
+      const s = stateRef.current;
+      s.inVehicle = null;
+      const offsetZ = d.portal[2] < 0 ? 3.5 : -3.5;
+      const tx = d.portal[0];
+      const tz = d.portal[2] + offsetZ;
+      playerRbRef.current.setTranslation({ x: tx, y: 1.2, z: tz }, true);
+      playerRbRef.current.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      const dx = d.position[0] - tx;
+      const dz = d.position[2] - tz;
+      s.yaw = Math.atan2(dx, dz);
+      s.camYaw = s.yaw + Math.PI;
+    }
+    onTeleportHandled?.();
+  }, [teleportRequest, onTeleportHandled]);
+
+  // Input listeners
+  useEffect(() => {
+    const getNearby = () => {
+      const pPos = playerRbRef.current?.translation();
+      if (!pPos) return null;
+      const s = stateRef.current;
+
+      // Holographic certificates in Certification Hall
+      for (const cf of certFramesMetaRef.current || []) {
+        if (Math.hypot(pPos.x - cf.x, pPos.z - cf.z) < 3.4) {
+          return { type: 'cert', cert: cf.cert };
+        }
+      }
+
+      // Building entrances
+      for (const d of DISTRICTS) {
+        if (Math.hypot(pPos.x - d.portal[0], pPos.z - d.portal[2]) < 4.8) {
+          return { type: 'district', district: d };
+        }
+      }
+
+      // Driveable vehicles
+      if (!s.inVehicle) {
+        if (Math.hypot(pPos.x - s.carPos.x, pPos.z - s.carPos.z) < 4.2) {
+          return { type: 'vehicle', vehicle: 'car', label: 'ENTER CYBER SPORTS CAR' };
+        }
+        if (Math.hypot(pPos.x - s.bikePos.x, pPos.z - s.bikePos.z) < 3.8) {
+          return { type: 'vehicle', vehicle: 'bike', label: 'RIDE CARBON INTERCEPTOR BIKE' };
+        }
+      }
+      return null;
+    };
+
+    const toggleVehicle = (preferred) => {
+      const s = stateRef.current;
+      const pRb = playerRbRef.current;
+      if (!pRb) return;
+      if (s.inVehicle) {
+        const vPos = s.inVehicle === 'car' ? s.carPos : s.bikePos;
+        const vYaw = s.inVehicle === 'car' ? s.carYaw : s.bikeYaw;
+        s.inVehicle = null;
+        pRb.setTranslation(
+          { x: vPos.x - Math.cos(vYaw) * 2.3, y: 1.1, z: vPos.z + Math.sin(vYaw) * 2.3 },
+          true
+        );
+        pRb.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        return;
+      }
+      const pPos = pRb.translation();
+      const dCar = Math.hypot(pPos.x - s.carPos.x, pPos.z - s.carPos.z);
+      const dBike = Math.hypot(pPos.x - s.bikePos.x, pPos.z - s.bikePos.z);
+      if (preferred === 'car' || (dCar < 4.6 && dCar <= dBike)) {
+        if (dCar < 4.6) s.inVehicle = 'car';
+      } else if (dBike < 4.4) {
+        s.inVehicle = 'bike';
+      }
+    };
+
+    const triggerInteract = () => {
+      const nearby = getNearby();
+      if (!nearby) return;
+      if (nearby.type === 'vehicle') {
+        toggleVehicle(nearby.vehicle);
+        return;
+      }
+      if (document.pointerLockElement === gl.domElement) {
+        document.exitPointerLock?.();
+      }
+      if (nearby.type === 'cert') onOpenCert?.(nearby.cert);
+      if (nearby.type === 'district') onOpenDistrict?.(nearby.district);
+    };
+
+    const onKeyDown = (e) => {
+      keysRef.current[e.code] = true;
+      if (paused) return;
+
+      if (e.code === 'KeyE') triggerInteract();
+      if (e.code === 'KeyF') toggleVehicle();
+      if (e.code === 'Space') {
+        const pRb = playerRbRef.current;
+        if (!stateRef.current.inVehicle && pRb && stateRef.current.onGround) {
+          const vel = pRb.linvel();
+          pRb.setLinvel({ x: vel.x, y: 8.6, z: vel.z }, true);
+          stateRef.current.onGround = false;
+        }
+      }
+    };
+
+    const onKeyUp = (e) => {
+      keysRef.current[e.code] = false;
+    };
+
+    const onMouseDown = (e) => {
+      if (paused) return;
+      dragRef.current = { active: true, x: e.clientX, y: e.clientY };
+    };
+    const onMouseUp = () => {
+      dragRef.current.active = false;
+    };
+    const onMouseMove = (e) => {
+      if (paused) return;
+      const s = stateRef.current;
+      const sens = cameraSensitivity;
+      if (document.pointerLockElement === gl.domElement) {
+        s.camYaw -= e.movementX * 0.003 * sens;
+        s.camPitch = THREE.MathUtils.clamp(s.camPitch + e.movementY * 0.0024 * sens, 0.06, 1.02);
+      } else if (dragRef.current.active) {
+        const dx = e.clientX - dragRef.current.x;
+        const dy = e.clientY - dragRef.current.y;
+        dragRef.current.x = e.clientX;
+        dragRef.current.y = e.clientY;
+        s.camYaw -= dx * 0.005 * sens;
+        s.camPitch = THREE.MathUtils.clamp(s.camPitch + dy * 0.004 * sens, 0.06, 1.02);
+      }
+    };
+    const onDblClick = () => {
+      if (!paused && gl.domElement.requestPointerLock) {
+        gl.domElement.requestPointerLock();
+      }
+    };
+    const onWheel = (e) => {
+      if (paused) return;
+      stateRef.current.camDist = THREE.MathUtils.clamp(
+        stateRef.current.camDist + e.deltaY * 0.007,
+        4.2,
+        16
+      );
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    gl.domElement.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('mouseup', onMouseUp);
+    window.addEventListener('mousemove', onMouseMove);
+    gl.domElement.addEventListener('dblclick', onDblClick);
+    gl.domElement.addEventListener('wheel', onWheel, { passive: true });
+
+    // Expose imperative hooks for mobile buttons
+    stateRef.current.triggerInteract = triggerInteract;
+    stateRef.current.toggleVehicle = toggleVehicle;
+
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      gl.domElement.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('mouseup', onMouseUp);
+      window.removeEventListener('mousemove', onMouseMove);
+      gl.domElement.removeEventListener('dblclick', onDblClick);
+      gl.domElement.removeEventListener('wheel', onWheel);
+    };
+  }, [paused, gl, cameraSensitivity, certFramesMetaRef, onOpenCert, onOpenDistrict]);
+
+  const switchAnim = (nextName) => {
+    if (!actions || currentAnimRef.current === nextName) return;
+    const prev = actions[currentAnimRef.current];
+    const next = actions[nextName];
+    if (next) {
+      prev?.fadeOut(0.18);
+      next.reset().fadeIn(0.18).play();
+      currentAnimRef.current = nextName;
+    }
+  };
+
+  useFrame((state, rawDelta) => {
+    const dt = Math.min(rawDelta, 0.05);
+    const s = stateRef.current;
+    const keys = keysRef.current;
+    const mobile = mobileInputRef.current;
+    const pRb = playerRbRef.current;
+
+    if (!pRb) return;
+
+    // Handle mobile triggers & touch-drag camera
+    if (!paused && mobile) {
+      if (mobile.camDeltaX || mobile.camDeltaY) {
+        s.camYaw -= mobile.camDeltaX * 0.006 * cameraSensitivity;
+        s.camPitch = THREE.MathUtils.clamp(
+          s.camPitch + mobile.camDeltaY * 0.0045 * cameraSensitivity,
+          0.06,
+          1.02
+        );
+        mobile.camDeltaX = 0;
+        mobile.camDeltaY = 0;
+      }
+      if (mobile.jumpRequested) {
+        mobile.jumpRequested = false;
+        if (!s.inVehicle && s.onGround) {
+          const vel = pRb.linvel();
+          pRb.setLinvel({ x: vel.x, y: 8.6, z: vel.z }, true);
+          s.onGround = false;
+        }
+      }
+      if (mobile.interactRequested) {
+        mobile.interactRequested = false;
+        s.triggerInteract?.();
+      }
+      if (mobile.vehicleToggleRequested) {
+        mobile.vehicleToggleRequested = false;
+        s.toggleVehicle?.();
+      }
+    }
+
+    let moveForward = 0;
+    let moveRight = 0;
+    if (!paused) {
+      if (keys['KeyW'] || keys['ArrowUp']) moveForward += 1;
+      if (keys['KeyS'] || keys['ArrowDown']) moveForward -= 1;
+      if (keys['KeyD'] || keys['ArrowRight']) moveRight += 1;
+      if (keys['KeyA'] || keys['ArrowLeft']) moveRight -= 1;
+      if (mobile) {
+        moveRight += mobile.joyX || 0;
+        moveForward -= mobile.joyY || 0;
+      }
+    }
+    const isSprinting = Boolean(keys['ShiftLeft'] || keys['ShiftRight'] || mobile?.sprint);
+
+    // Check grounded state via vertical velocity & height
+    const curPos = pRb.translation();
+    const curVel = pRb.linvel();
+    if (curPos.y < 1.05 && Math.abs(curVel.y) < 0.35) {
+      s.onGround = true;
+    }
+
+    // Clamp within city boundaries
+    const clampCity = (x, z) => ({
+      x: THREE.MathUtils.clamp(x, CITY_BOUNDS.minX + 3, CITY_BOUNDS.maxX - 3),
+      z: THREE.MathUtils.clamp(z, CITY_BOUNDS.minZ + 3, CITY_BOUNDS.maxZ - 3),
+    });
+
+    if (s.inVehicle === 'car' && carRbRef.current) {
+      const maxSpd = isSprinting ? 34 : 23;
+      if (moveForward > 0.08) s.carSpeed = Math.min(maxSpd, s.carSpeed + 22 * dt);
+      else if (moveForward < -0.08) s.carSpeed = Math.max(-10, s.carSpeed - 24 * dt);
+      else {
+        s.carSpeed *= Math.pow(0.18, dt);
+        if (Math.abs(s.carSpeed) < 0.12) s.carSpeed = 0;
+      }
+      const steer = Math.min(1, Math.abs(s.carSpeed) / 5) * (s.carSpeed >= 0 ? 1 : -1);
+      if (Math.abs(moveRight) > 0.08) {
+        s.carYaw -= moveRight * 2.0 * steer * dt;
+      }
+      const vx = Math.sin(s.carYaw) * s.carSpeed;
+      const vz = Math.cos(s.carYaw) * s.carSpeed;
+      carRbRef.current.setLinvel({ x: vx, y: carRbRef.current.linvel().y, z: vz }, true);
+      const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), s.carYaw);
+      carRbRef.current.setRotation(q, true);
+
+      const cp = carRbRef.current.translation();
+      s.carPos.set(cp.x, cp.y, cp.z);
+      pRb.setTranslation({ x: cp.x, y: cp.y + 0.6, z: cp.z }, true);
+      pRb.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      s.yaw = s.carYaw;
+
+      if (Math.abs(s.carSpeed) > 2) {
+        let diff = s.carYaw + Math.PI - s.camYaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        s.camYaw += diff * Math.min(1, dt * 2.1);
+      }
+      switchAnim('Idle');
+    } else if (s.inVehicle === 'bike' && bikeRbRef.current) {
+      const maxSpd = isSprinting ? 38 : 26;
+      if (moveForward > 0.08) s.bikeSpeed = Math.min(maxSpd, s.bikeSpeed + 26 * dt);
+      else if (moveForward < -0.08) s.bikeSpeed = Math.max(-9, s.bikeSpeed - 26 * dt);
+      else {
+        s.bikeSpeed *= Math.pow(0.16, dt);
+        if (Math.abs(s.bikeSpeed) < 0.12) s.bikeSpeed = 0;
+      }
+      const steer = Math.min(1, Math.abs(s.bikeSpeed) / 5) * (s.bikeSpeed >= 0 ? 1 : -1);
+      if (Math.abs(moveRight) > 0.08) {
+        s.bikeYaw -= moveRight * 2.25 * steer * dt;
+        s.bikeLean = THREE.MathUtils.lerp(s.bikeLean, -moveRight * 0.28 * steer, 8 * dt);
+      } else {
+        s.bikeLean = THREE.MathUtils.lerp(s.bikeLean, 0, 8 * dt);
+      }
+      const vx = Math.sin(s.bikeYaw) * s.bikeSpeed;
+      const vz = Math.cos(s.bikeYaw) * s.bikeSpeed;
+      bikeRbRef.current.setLinvel({ x: vx, y: bikeRbRef.current.linvel().y, z: vz }, true);
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, s.bikeYaw, s.bikeLean));
+      bikeRbRef.current.setRotation(q, true);
+
+      const bp = bikeRbRef.current.translation();
+      s.bikePos.set(bp.x, bp.y, bp.z);
+      pRb.setTranslation({ x: bp.x, y: bp.y + 0.5, z: bp.z }, true);
+      pRb.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      s.yaw = s.bikeYaw;
+
+      if (Math.abs(s.bikeSpeed) > 2) {
+        let diff = s.bikeYaw + Math.PI - s.camYaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        s.camYaw += diff * Math.min(1, dt * 2.3);
+      }
+      switchAnim('Idle');
+    } else {
+      // On-Foot Human Cyber Warrior Movement via Rapier Physics
+      const mag = Math.hypot(moveForward, moveRight);
+      if (mag > 0.05) {
+        const nf = moveForward / Math.max(1, mag);
+        const nr = moveRight / Math.max(1, mag);
+        const sinY = Math.sin(s.camYaw);
+        const cosY = Math.cos(s.camYaw);
+        const dirX = -sinY * nf + cosY * nr;
+        const dirZ = -cosY * nf - sinY * nr;
+
+        const speed = isSprinting ? 13.5 : 6.2;
+        pRb.setLinvel({ x: dirX * speed, y: curVel.y, z: dirZ * speed }, true);
+
+        const targetYaw = Math.atan2(dirX, dirZ);
+        let diff = targetYaw - s.yaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        s.yaw += diff * Math.min(1, dt * 11);
+
+        switchAnim(isSprinting ? 'Run' : 'Walk');
+      } else {
+        pRb.setLinvel({ x: curVel.x * 0.72, y: curVel.y, z: curVel.z * 0.72 }, true);
+        switchAnim('Idle');
+      }
+
+      const cl = clampCity(curPos.x, curPos.z);
+      if (cl.x !== curPos.x || cl.z !== curPos.z) {
+        pRb.setTranslation({ x: cl.x, y: curPos.y, z: cl.z }, true);
+      }
+
+      // Sync parked vehicle coordinates from Rapier
+      if (carRbRef.current) {
+        const cp = carRbRef.current.translation();
+        s.carPos.set(cp.x, cp.y, cp.z);
+      }
+      if (bikeRbRef.current) {
+        const bp = bikeRbRef.current.translation();
+        s.bikePos.set(bp.x, bp.y, bp.z);
+      }
+    }
+
+    // Sync car headlight intensity smoothly
+    if (carLightRef.current) {
+      carLightRef.current.intensity = s.inVehicle === 'car' ? (nightAmount > 0.2 ? 14 : 3) : 0;
+    }
+
+    // Rotate Soldier visual mesh (+Z vs -Z alignment: Soldier.glb faces -Z natively, so +PI aligns forward to +Z)
+    if (soldierVisualRef.current) {
+      soldierVisualRef.current.rotation.y = s.yaw + Math.PI;
+      soldierVisualRef.current.visible = !s.inVehicle;
+    }
+
+    // Third-person shoulder follow camera with raycast wall collision
+    const pNow = pRb.translation();
+    const targetLook = new THREE.Vector3(pNow.x, pNow.y + 0.75, pNow.z);
+    const desiredDist = s.inVehicle ? s.camDist + 2.2 : s.camDist;
+    const horiz = Math.cos(s.camPitch) * desiredDist;
+    const vert = Math.sin(s.camPitch) * desiredDist;
+    const idealCamPos = new THREE.Vector3(
+      targetLook.x + Math.sin(s.camYaw) * horiz,
+      Math.max(1.0, targetLook.y + vert),
+      targetLook.z + Math.cos(s.camYaw) * horiz
+    );
+
+    // Camera collision check against world meshes
+    const camDir = idealCamPos.clone().sub(targetLook);
+    const camLen = camDir.length();
+    if (camLen > 0.1) {
+      camDir.normalize();
+      raycasterRef.current.set(targetLook, camDir);
+      raycasterRef.current.far = camLen;
+      const hits = raycasterRef.current.intersectObjects(scene.children, true);
+      const validHit = hits.find(
+        (h) => h.distance > 1.2 && h.object.userData?.camCollider === true
+      );
+      if (validHit) {
+        idealCamPos.copy(targetLook).addScaledVector(camDir, Math.max(1.4, validHit.distance - 0.35));
+      }
+    }
+
+    camera.position.lerp(idealCamPos, Math.min(1, dt * 14));
+    camera.lookAt(targetLook);
+
+    // Throttled HUD telemetry
+    const elapsed = state.clock.elapsedTime;
+    if (elapsed - s.lastTelemetry > 0.08) {
+      s.lastTelemetry = elapsed;
+      const pPos = pRb.translation();
+      let nearby = null;
+      for (const cf of certFramesMetaRef.current || []) {
+        if (Math.hypot(pPos.x - cf.x, pPos.z - cf.z) < 3.4) {
+          nearby = { type: 'cert', cert: cf.cert };
+          break;
+        }
+      }
+      if (!nearby) {
+        for (const d of DISTRICTS) {
+          if (Math.hypot(pPos.x - d.portal[0], pPos.z - d.portal[2]) < 4.8) {
+            nearby = { type: 'district', district: d };
+            break;
+          }
+        }
+      }
+      if (!nearby && !s.inVehicle) {
+        if (Math.hypot(pPos.x - s.carPos.x, pPos.z - s.carPos.z) < 4.2) {
+          nearby = { type: 'vehicle', vehicle: 'car', label: 'ENTER CYBER SPORTS CAR' };
+        } else if (Math.hypot(pPos.x - s.bikePos.x, pPos.z - s.bikePos.z) < 3.8) {
+          nearby = { type: 'vehicle', vehicle: 'bike', label: 'RIDE CARBON INTERCEPTOR BIKE' };
+        }
+      }
+
+      let currentZone = 'Central Cyber Park';
+      for (const d of DISTRICTS) {
+        if (Math.hypot(pPos.x - d.position[0], pPos.z - d.position[2]) < 24) {
+          currentZone = d.name;
+          break;
+        }
+      }
+
+      const activeSpeed =
+        s.inVehicle === 'car'
+          ? Math.abs(s.carSpeed)
+          : s.inVehicle === 'bike'
+          ? Math.abs(s.bikeSpeed)
+          : Math.hypot(curVel.x, curVel.z);
+
+      onTelemetry?.({
+        x: pPos.x,
+        z: pPos.z,
+        yaw: s.yaw,
+        inVehicle: s.inVehicle,
+        speedKmh: Math.round(activeSpeed * 3.6),
+        currentZone,
+        nearby,
+      });
+    }
+  });
+
+  return (
+    <>
+      {/* Realistic Rigged Cyber Warrior Player with Rapier Physics */}
+      <RigidBody
+        ref={playerRbRef}
+        colliders={false}
+        mass={1}
+        type="dynamic"
+        position={[0, 1.2, 8]}
+        enabledRotations={[false, false, false]}
+        linearDamping={0.5}
+      >
+        <CapsuleCollider args={[0.55, 0.36]} />
+        <group ref={soldierVisualRef} position={[0, -0.91, 0]}>
+          <primitive object={soldierScene} />
+        </group>
+      </RigidBody>
+
+      {/* Driveable Cyber Sports Car (CarConcept.glb) */}
+      <RigidBody
+        ref={carRbRef}
+        colliders={false}
+        mass={2.5}
+        type="dynamic"
+        position={[10, 0.45, 12]}
+        enabledRotations={[false, false, false]}
+        linearDamping={1.5}
+      >
+        <CuboidCollider args={[1.05, 0.65, 2.25]} position={[0, 0.65, 0]} />
+        <primitive object={sportsCarModel} />
+        <spotLight
+          ref={carLightRef}
+          position={[0, 0.8, 2.2]}
+          angle={0.45}
+          penumbra={0.5}
+          intensity={0}
+          distance={36}
+          color="#e0f2fe"
+        />
+      </RigidBody>
+
+      {/* Driveable PBR Carbon-Fiber Cyber Motorcycle */}
+      <RigidBody
+        ref={bikeRbRef}
+        colliders={false}
+        mass={1.4}
+        type="dynamic"
+        position={[-10, 0.45, 12]}
+        enabledRotations={[false, false, false]}
+        linearDamping={1.5}
+      >
+        <CuboidCollider args={[0.45, 0.55, 1.1]} position={[0, 0.55, 0]} />
+        <CyberMotorcycle />
+      </RigidBody>
+    </>
+  );
+}
+
+useGLTF.preload('/models/Soldier.glb');
+useGLTF.preload('/models/CarConcept.glb');

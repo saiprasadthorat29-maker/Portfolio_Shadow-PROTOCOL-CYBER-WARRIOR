@@ -1,0 +1,122 @@
+import React, { Component, Suspense, useCallback, useRef } from 'react';
+import * as THREE from 'three';
+import { Canvas } from '@react-three/fiber';
+import { useProgress } from '@react-three/drei';
+import { Physics } from '@react-three/rapier';
+import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing';
+import CityEnvironment from './CityEnvironment';
+import PlayerAndVehicles from './PlayerAndVehicles';
+
+class CanvasErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+  }
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+  render() {
+    if (this.state.error) {
+      return (
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', padding: 24, textAlign: 'center', color: '#eef6ff' }}>
+          <h2 className="sp-font-display" style={{ color: '#f43f5e', marginBottom: 8 }}>3D RENDERER RECOVERY</h2>
+          <p style={{ color: '#9ab0c9', maxWidth: 500, fontSize: 13.5, marginBottom: 16 }}>
+            {this.state.error.message || 'WebGL context encountered an unexpected error.'}
+          </p>
+          <button className="sp-btn sp-btn-primary" onClick={() => this.setState({ error: null })}>
+            Retry 3D World
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function LoadingTracker({ onProgressChange }) {
+  const { active, progress, item } = useProgress();
+  React.useEffect(() => {
+    onProgressChange?.({ active, progress: Math.round(progress), item });
+  }, [active, progress, item, onProgressChange]);
+  return null;
+}
+
+export default function OpenWorldCanvas({
+  certificates,
+  activeFloorCategory,
+  paused,
+  timeMode,
+  graphicsQuality,
+  cameraSensitivity,
+  teleportRequest,
+  onTeleportHandled,
+  onTelemetry,
+  onTrafficTelemetry,
+  onClockTick,
+  onOpenDistrict,
+  onOpenCert,
+  onLoadingProgress,
+  mobileInputRef,
+}) {
+  const certFramesMetaRef = useRef([]);
+
+  const handleClearCertMeta = useCallback(() => {
+    certFramesMetaRef.current = [];
+  }, []);
+
+  const handleRegisterCertMeta = useCallback((cert, x, z) => {
+    certFramesMetaRef.current.push({ cert, x, z });
+  }, []);
+
+  return (
+    <div className="sp-canvas-wrap">
+      <CanvasErrorBoundary>
+        <Canvas
+          shadows
+          dpr={graphicsQuality === 'high' ? [1, 2] : [1, 1.35]}
+          camera={{ fov: 58, near: 0.15, far: 360, position: [0, 4, 16] }}
+          gl={{
+            antialias: true,
+            powerPreference: 'high-performance',
+            toneMapping: THREE.ACESFilmicToneMapping,
+            toneMappingExposure: 1.08,
+          }}
+        >
+          <LoadingTracker onProgressChange={onLoadingProgress} />
+          <Suspense fallback={null}>
+            <Physics gravity={[0, -20, 0]} paused={paused}>
+              <CityEnvironment
+                certificates={certificates}
+                activeFloorCategory={activeFloorCategory}
+                timeMode={timeMode}
+                onRegisterCertMeta={handleRegisterCertMeta}
+                onClearCertMeta={handleClearCertMeta}
+                onTrafficTelemetry={onTrafficTelemetry}
+                onClockTick={onClockTick}
+              />
+              <PlayerAndVehicles
+                paused={paused}
+                nightAmount={timeMode === 'night' ? 1 : timeMode === 'day' ? 0 : 0.4}
+                teleportRequest={teleportRequest}
+                onTeleportHandled={onTeleportHandled}
+                certFramesMetaRef={certFramesMetaRef}
+                onOpenDistrict={onOpenDistrict}
+                onOpenCert={onOpenCert}
+                onTelemetry={onTelemetry}
+                mobileInputRef={mobileInputRef}
+                cameraSensitivity={cameraSensitivity}
+              />
+            </Physics>
+
+            {graphicsQuality === 'high' && (
+              <EffectComposer multisampling={0}>
+                <Bloom luminanceThreshold={1.08} mipmapBlur intensity={0.4} />
+                <Vignette eskil={false} offset={0.18} darkness={0.42} />
+              </EffectComposer>
+            )}
+          </Suspense>
+        </Canvas>
+      </CanvasErrorBoundary>
+    </div>
+  );
+}

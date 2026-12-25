@@ -2,12 +2,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Gamepad2, Shield, UserCheck } from 'lucide-react';
 import initialCertificates from './data/certificates.json';
 import assetAudit from './data/assetAudit.json';
-import { BRANDING, CERTIFICATION_CATEGORIES } from './data/portfolioData';
+import { BRANDING, CERTIFICATION_CATEGORIES, MISSIONS } from './data/portfolioData';
 import { DISTRICTS } from './data/districts';
-import ShadowCityCanvas from './components/ShadowCityCanvas';
+import OpenWorldCanvas from './world/OpenWorldCanvas';
 import GameHud from './components/GameHud';
 import DistrictModal from './components/DistrictModal';
 import CertificateViewerModal from './components/CertificateViewerModal';
+import CityMapModal from './components/CityMapModal';
+import PauseSettingsModal from './components/PauseSettingsModal';
 import RecruiterModeView from './components/RecruiterModeView';
 
 const CAT_STORAGE_KEY = 'shadow_protocol_category_overrides_v1';
@@ -15,6 +17,7 @@ const CAT_STORAGE_KEY = 'shadow_protocol_category_overrides_v1';
 export default function App() {
   const [mode, setMode] = useState('world'); // 'world' | 'recruiter'
   const [showIntro, setShowIntro] = useState(true);
+  const [loadState, setLoadState] = useState({ active: true, progress: 0, item: '' });
   const [categoryOverrides, setCategoryOverrides] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem(CAT_STORAGE_KEY) || '{}');
@@ -25,17 +28,31 @@ export default function App() {
   const [activeFloorCategory, setActiveFloorCategory] = useState(CERTIFICATION_CATEGORIES[0]);
   const [activeDistrict, setActiveDistrict] = useState(null);
   const [activeCert, setActiveCert] = useState(null);
-  const [visitedDistricts, setVisitedDistricts] = useState([]);
-  const [inspectedCertIds, setInspectedCertIds] = useState([]);
-  const [teleportRequest, setTeleportRequest] = useState(null);
-  const [telemetry, setTelemetry] = useState({ x: 0, z: 10, yaw: 0, nearby: null });
+  const [showMap, setShowMap] = useState(false);
+  const [showPause, setShowPause] = useState(false);
+
+  // World Settings
+  const [timeMode, setTimeMode] = useState('cycle');
+  const [graphicsQuality, setGraphicsQuality] = useState('high');
+  const [cameraSensitivity, setCameraSensitivity] = useState(1.0);
   const [showTouchControls, setShowTouchControls] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < 860 : false
   );
 
+  // Mission Tracking
+  const [completedMissions, setCompletedMissions] = useState([]);
+  const [missionToast, setMissionToast] = useState(null);
+
+  const [teleportRequest, setTeleportRequest] = useState(null);
+  const [telemetry, setTelemetry] = useState({ x: 0, z: 8, yaw: 0, nearby: null, currentZone: 'Central Cyber Park' });
+  const [trafficTelemetry, setTrafficTelemetry] = useState([]);
+  const [clockState, setClockState] = useState({ hour: 15.5, nightAmount: 0.15 });
+
   const mobileInputRef = useRef({
     joyX: 0,
     joyY: 0,
+    camDeltaX: 0,
+    camDeltaY: 0,
     sprint: false,
     jumpRequested: false,
     interactRequested: false,
@@ -47,6 +64,17 @@ export default function App() {
       categoryOverrides[c.id] ? { ...c, category: categoryOverrides[c.id] } : c
     );
   }, [categoryOverrides]);
+
+  const completeMissionByDistrict = useCallback((districtId) => {
+    const mission = MISSIONS.find((m) => m.targetDistrictId === districtId);
+    if (!mission) return;
+    setCompletedMissions((prev) => {
+      if (prev.includes(mission.id)) return prev;
+      setMissionToast(mission);
+      setTimeout(() => setMissionToast(null), 4200);
+      return [...prev, mission.id];
+    });
+  }, []);
 
   const handleChangeCategory = useCallback((certId, newCat) => {
     setCategoryOverrides((prev) => {
@@ -61,18 +89,21 @@ export default function App() {
     setActiveCert((prev) => (prev && prev.id === certId ? { ...prev, category: newCat } : prev));
   }, []);
 
-  const handleOpenDistrict = useCallback((district) => {
-    setActiveDistrict(district);
-    setVisitedDistricts((prev) => (prev.includes(district.id) ? prev : [...prev, district.id]));
-  }, []);
+  const handleOpenDistrict = useCallback(
+    (district) => {
+      setActiveDistrict(district);
+      completeMissionByDistrict(district.id);
+    },
+    [completeMissionByDistrict]
+  );
 
-  const handleOpenCert = useCallback((cert) => {
-    setActiveCert(cert);
-    setInspectedCertIds((prev) => (prev.includes(cert.id) ? prev : [...prev, cert.id]));
-    setVisitedDistricts((prev) =>
-      prev.includes('certification-hall') ? prev : [...prev, 'certification-hall']
-    );
-  }, []);
+  const handleOpenCert = useCallback(
+    (cert) => {
+      setActiveCert(cert);
+      completeMissionByDistrict('certification-hall');
+    },
+    [completeMissionByDistrict]
+  );
 
   const handleTeleport = useCallback((districtId) => {
     setTeleportRequest({ districtId, ts: Date.now() });
@@ -83,14 +114,14 @@ export default function App() {
       handleOpenCert(telemetry.nearby.cert);
     } else if (telemetry.nearby?.type === 'district') {
       handleOpenDistrict(telemetry.nearby.district);
-    } else if (telemetry.nearby?.type === 'bike' && mobileInputRef.current) {
+    } else if (telemetry.nearby?.type === 'vehicle' && mobileInputRef.current) {
       mobileInputRef.current.vehicleToggleRequested = true;
     } else if (mobileInputRef.current) {
       mobileInputRef.current.interactRequested = true;
     }
   }, [telemetry.nearby, handleOpenCert, handleOpenDistrict]);
 
-  // Global keyboard shortcuts: Escape closes modals, 1-9 warps to districts
+  // Global keys: Escape (close modals or toggle Pause), M (toggle Map), 1-8 (fast travel)
   useEffect(() => {
     const onKey = (e) => {
       if (e.key === 'Escape') {
@@ -102,48 +133,74 @@ export default function App() {
           setActiveDistrict(null);
           return;
         }
+        if (showMap) {
+          setShowMap(false);
+          return;
+        }
+        if (!showIntro && mode === 'world') {
+          setShowPause((v) => !v);
+        }
+        return;
       }
-      if (mode === 'world' && !activeCert && !activeDistrict && !showIntro) {
-        const matched = DISTRICTS.find((d) => d.hotkey === e.key);
-        if (matched) {
-          handleTeleport(matched.id);
+      if (mode === 'world' && !showIntro && !activeCert && !activeDistrict && !showPause) {
+        if (e.code === 'KeyM') {
+          setShowMap((v) => !v);
+          return;
+        }
+        if (!showMap) {
+          const matched = DISTRICTS.find((d) => d.hotkey === e.key);
+          if (matched) handleTeleport(matched.id);
         }
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [activeCert, activeDistrict, mode, showIntro, handleTeleport]);
+  }, [activeCert, activeDistrict, showMap, showPause, showIntro, mode, handleTeleport]);
 
-  const paused = mode !== 'world' || Boolean(activeDistrict) || Boolean(activeCert) || showIntro;
+  const paused =
+    mode !== 'world' ||
+    Boolean(activeDistrict) ||
+    Boolean(activeCert) ||
+    showMap ||
+    showPause ||
+    showIntro;
+
+  const readyToEnter = !loadState.active || loadState.progress >= 100;
 
   return (
     <div style={{ width: '100%', height: '100%', position: 'relative' }}>
       {mode === 'world' && (
         <>
-          <ShadowCityCanvas
+          <OpenWorldCanvas
             certificates={certificates}
             activeFloorCategory={activeFloorCategory}
             paused={paused}
+            timeMode={timeMode}
+            graphicsQuality={graphicsQuality}
+            cameraSensitivity={cameraSensitivity}
             teleportRequest={teleportRequest}
             onTeleportHandled={() => setTeleportRequest(null)}
             onTelemetry={setTelemetry}
+            onTrafficTelemetry={setTrafficTelemetry}
+            onClockTick={setClockState}
             onOpenDistrict={handleOpenDistrict}
             onOpenCert={handleOpenCert}
+            onLoadingProgress={setLoadState}
             mobileInputRef={mobileInputRef}
           />
 
           <GameHud
             telemetry={telemetry}
-            visitedDistricts={visitedDistricts}
-            inspectedCertCount={inspectedCertIds.length}
-            activeFloorCategory={activeFloorCategory}
-            onSelectFloorCategory={setActiveFloorCategory}
+            traffic={trafficTelemetry}
+            clockState={clockState}
+            completedMissions={completedMissions}
+            missionToast={missionToast}
+            onOpenMap={() => setShowMap(true)}
+            onOpenPause={() => setShowPause(true)}
             onTeleport={handleTeleport}
             onTriggerInteract={handleTriggerInteract}
-            onEnterRecruiterMode={() => setMode('recruiter')}
             mobileInputRef={mobileInputRef}
             showTouchControls={showTouchControls}
-            onToggleTouchControls={() => setShowTouchControls((v) => !v)}
           />
         </>
       )}
@@ -168,6 +225,7 @@ export default function App() {
           activeFloorCategory={activeFloorCategory}
           onSelectFloorCategory={setActiveFloorCategory}
           onOpenCert={handleOpenCert}
+          onResumeInspected={() => completeMissionByDistrict('recruitment-hq')}
           onEnterRecruiterMode={() => {
             setActiveDistrict(null);
             setMode('recruiter');
@@ -184,19 +242,44 @@ export default function App() {
         />
       )}
 
-      {/* Opening SHADOW PROTOCOL Welcome & Mode Selector */}
+      <CityMapModal
+        open={showMap}
+        telemetry={telemetry}
+        completedMissions={completedMissions}
+        onTeleport={handleTeleport}
+        onClose={() => setShowMap(false)}
+      />
+
+      <PauseSettingsModal
+        open={showPause}
+        timeMode={timeMode}
+        onChangeTimeMode={setTimeMode}
+        graphicsQuality={graphicsQuality}
+        onChangeGraphicsQuality={setGraphicsQuality}
+        cameraSensitivity={cameraSensitivity}
+        onChangeSensitivity={setCameraSensitivity}
+        showTouchControls={showTouchControls}
+        onToggleTouchControls={() => setShowTouchControls((v) => !v)}
+        onEnterRecruiterMode={() => {
+          setShowPause(false);
+          setMode('recruiter');
+        }}
+        onResume={() => setShowPause(false)}
+      />
+
+      {/* Real Asset Loading Screen & Launch Overlay */}
       {showIntro && mode === 'world' && (
         <div className="sp-modal-overlay" style={{ zIndex: 50 }}>
           <div className="sp-glass" style={{ maxWidth: 660, width: '100%', padding: 30, borderRadius: 20 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 18 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 15, marginBottom: 18 }}>
               <img
                 src={BRANDING.avatarUrl}
                 alt={BRANDING.playerName}
-                style={{ width: 64, height: 64, borderRadius: 14, objectFit: 'cover', border: '2px solid #00f5d4' }}
+                style={{ width: 66, height: 66, borderRadius: 14, objectFit: 'cover', border: '2px solid #00f5d4' }}
               />
               <div>
                 <div className="sp-font-mono" style={{ fontSize: 11.5, color: '#00f5d4', letterSpacing: '0.1em' }}>
-                  OFFICIAL METROPOLIS // {BRANDING.playerCallsign}
+                  {BRANDING.playerCallsign} // {BRANDING.tagline}
                 </div>
                 <h1 className="sp-font-display" style={{ fontSize: 28, fontWeight: 900, letterSpacing: '0.04em' }}>
                   {BRANDING.cityName}
@@ -207,31 +290,40 @@ export default function App() {
               </div>
             </div>
 
-            <p style={{ fontSize: 14.5, color: '#cbd5e1', lineHeight: 1.65, marginBottom: 18 }}>
-              Explore a live 3D cyber metropolis featuring <strong>{certificates.length} verified certificates</strong> across 11 interactive Certification Hall floors, IEEE & IGI Global research, real GitHub engineering labs, experience HQ, skill matrix, and downloadable resume.
+            <p style={{ fontSize: 14.5, color: '#cbd5e1', lineHeight: 1.65, marginBottom: 16 }}>
+              Enter an open-world 3D city powered by React Three Fiber &amp; Rapier physics featuring rigged characters, driveable GLB vehicles, live traffic &amp; day/night cycles, 6 career missions, and <strong>{certificates.length} verified certificates</strong>.
             </p>
 
-            <div
-              style={{
-                padding: '12px 14px',
-                borderRadius: 12,
-                background: 'rgba(5, 11, 22, 0.85)',
-                border: '1px solid var(--border-soft)',
-                marginBottom: 20,
-                fontSize: 12.5,
-                color: '#9ab0c9',
-                display: 'grid',
-                gap: 5,
-              }}
-            >
-              <div><strong style={{ color: '#00f5d4' }}>Move/Drive:</strong> WASD / Arrows &nbsp;|&nbsp; <strong style={{ color: '#00f5d4' }}>Sprint/Nitro:</strong> Shift &nbsp;|&nbsp; <strong style={{ color: '#00f5d4' }}>Jump:</strong> Space</div>
-              <div><strong style={{ color: '#00f5d4' }}>Camera:</strong> Click & Drag (or Dbl-Click) &nbsp;|&nbsp; <strong style={{ color: '#00f5d4' }}>Interact:</strong> E &nbsp;|&nbsp; <strong style={{ color: '#00f5d4' }}>Cyber-Bike:</strong> F</div>
-              <div><strong style={{ color: '#00f5d4' }}>Fast Travel:</strong> Press keys 1–9 or click any dot on the City Radar</div>
+            {/* Real Asset Loading Bar */}
+            <div style={{ marginBottom: 18 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: 'var(--font-mono)', fontSize: 11, color: '#9ab0c9', marginBottom: 6 }}>
+                <span>{readyToEnter ? 'ALL 3D ASSETS & GLB MODELS READY' : `LOADING 3D WORLD ASSETS... (${loadState.item || 'models'})`}</span>
+                <span style={{ color: '#00f5d4' }}>{readyToEnter ? '100%' : `${loadState.progress}%`}</span>
+              </div>
+              <div style={{ height: 7, borderRadius: 99, background: 'rgba(148,163,184,0.16)', overflow: 'hidden' }}>
+                <div
+                  style={{
+                    width: `${readyToEnter ? 100 : Math.max(8, loadState.progress)}%`,
+                    height: '100%',
+                    background: 'linear-gradient(90deg, #00f5d4, #38bdf8)',
+                    transition: 'width 0.2s ease',
+                  }}
+                />
+              </div>
+            </div>
+
+            <div style={{ padding: '12px 14px', borderRadius: 12, background: 'rgba(5, 11, 22, 0.85)', border: '1px solid var(--border-soft)', marginBottom: 20, fontSize: 12.5, color: '#9ab0c9', display: 'grid', gap: 5 }}>
+              <div><strong style={{ color: '#00f5d4' }}>Move:</strong> WASD &nbsp;|&nbsp; <strong style={{ color: '#00f5d4' }}>Sprint:</strong> Shift &nbsp;|&nbsp; <strong style={{ color: '#00f5d4' }}>Jump:</strong> Space &nbsp;|&nbsp; <strong style={{ color: '#00f5d4' }}>Camera:</strong> Drag / Dbl-Click</div>
+              <div><strong style={{ color: '#00f5d4' }}>Interact:</strong> E &nbsp;|&nbsp; <strong style={{ color: '#00f5d4' }}>Drive Car/Bike:</strong> F &nbsp;|&nbsp; <strong style={{ color: '#00f5d4' }}>Map:</strong> M &nbsp;|&nbsp; <strong style={{ color: '#00f5d4' }}>Pause:</strong> Esc</div>
             </div>
 
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-              <button className="sp-btn sp-btn-primary" style={{ padding: '12px 20px', fontSize: 13 }} onClick={() => setShowIntro(false)}>
-                <Gamepad2 size={16} /> Enter SHADOW PROTOCOL (3D World)
+              <button
+                className="sp-btn sp-btn-primary"
+                style={{ padding: '12px 22px', fontSize: 13 }}
+                onClick={() => setShowIntro(false)}
+              >
+                <Gamepad2 size={16} /> {readyToEnter ? 'Enter SHADOW PROTOCOL' : 'Enter World (Streaming Assets)'}
               </button>
               <button
                 className="sp-btn"
@@ -241,12 +333,12 @@ export default function App() {
                   setMode('recruiter');
                 }}
               >
-                <UserCheck size={16} /> Professional Recruiter Mode
+                <UserCheck size={16} /> Recruiter Summary Mode
               </button>
             </div>
 
             <div style={{ marginTop: 14, display: 'flex', alignItems: 'center', gap: 8, fontSize: 11.5, color: '#5b718a' }}>
-              <Shield size={13} color="#00f5d4" /> Privacy-shielded asset index: third-party & private-identifier files held back from public bundle.
+              <Shield size={13} color="#00f5d4" /> Privacy-shielded verified credential vault • {BRANDING.cityName}
             </div>
           </div>
         </div>

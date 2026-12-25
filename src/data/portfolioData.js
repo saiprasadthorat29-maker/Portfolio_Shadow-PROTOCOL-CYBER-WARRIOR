@@ -7,6 +7,7 @@ export const BRANDING = {
   worldTitle: 'SHADOW PROTOCOL',
   playerName: 'Prasad Sudhir Thorat',
   playerCallsign: 'CYBER WARRIOR',
+  tagline: 'BUILD. SECURE. INNOVATE.',
   subtitle: 'Integrated B.Tech CSE • Cybersecurity • Applied AI • Software Engineering',
   university: 'Sanjivani University, Kopargaon, Maharashtra',
   program: 'Integrated B.Tech (Diploma + Degree) — Computer Science & Engineering',
@@ -31,6 +32,57 @@ export const CERTIFICATION_CATEGORIES = [
   'Workshops and Technical Training',
   'Leadership and Professional Development',
   'Other Certifications',
+];
+
+export const MISSIONS = [
+  {
+    id: 'm1',
+    code: 'MISSION 01',
+    title: 'IDENTIFY THE CYBER WARRIOR',
+    objective: 'Visit the Command Center to review profile & experience.',
+    targetDistrictId: 'command-center',
+    reward: '+250 XP • Identity Clearance',
+  },
+  {
+    id: 'm2',
+    code: 'MISSION 02',
+    title: 'PROVE YOUR SKILLS',
+    objective: 'Explore the Cybersecurity Training Center & Skill Matrix.',
+    targetDistrictId: 'cybersecurity-center',
+    reward: '+300 XP • Cyber Defense Badge',
+  },
+  {
+    id: 'm3',
+    code: 'MISSION 03',
+    title: 'EXPLORE THE PROJECTS',
+    objective: 'Visit the Project Development Center.',
+    targetDistrictId: 'project-dev-center',
+    reward: '+350 XP • Builder Blueprint',
+  },
+  {
+    id: 'm4',
+    code: 'MISSION 04',
+    title: 'RESEARCH INTELLIGENCE',
+    objective: 'Explore the Research Lab (IEEE & IGI Global papers).',
+    targetDistrictId: 'research-lab',
+    reward: '+350 XP • Research Dossier',
+  },
+  {
+    id: 'm5',
+    code: 'MISSION 05',
+    title: 'COLLECT ACHIEVEMENTS',
+    objective: 'Visit the Certification Hall holographic gallery.',
+    targetDistrictId: 'certification-hall',
+    reward: '+400 XP • Verified Vault Key',
+  },
+  {
+    id: 'm6',
+    code: 'MISSION 06',
+    title: 'RECRUITER CONNECTION',
+    objective: 'Visit Recruitment Headquarters and inspect or download the Resume.',
+    targetDistrictId: 'recruitment-hq',
+    reward: '+500 XP • Cyber Warrior Mastery',
+  },
 ];
 
 export const LINKEDIN_VERIFICATION_REPORT = {
@@ -158,7 +210,7 @@ export const RESEARCH_DATA = [
     id: 'ieee-ocit-2026',
     title: 'An Artificial Neural Network-Based Framework for Underwater Obstacle Classification Using Environmental Sensor Data',
     venue: 'IEEE OCIT 2026 (24th International Conference on Information Technology)',
-    publicationStatus: 'Manuscript Photographed — Full PDF & DOI Awaiting Upload Verification',
+    publicationStatus: 'Manuscript Photo Verified — IEEE OCIT 2026 Acceptance/DOI PDF Not Yet Uploaded',
     doi: null,
     pdfUrl: null,
     evidenceImageUrl: '/assets/research/ieee-ocit-2026-underwater-ann.jpg',
@@ -172,7 +224,7 @@ export const RESEARCH_DATA = [
     ],
     abstract:
       'For the safe operation and monitoring of autonomous underwater systems, accurate obstacle detection is crucial. In this work, an ANN-based framework for underwater obstacle classification is proposed, using the sensor data from the environment and the communication metadata. The methodology features non-linear interactions like temperature–pressure and oxygen–temperature interactions through preprocessing...',
-    abstractNote: 'Abstract excerpt verified directly from manuscript photo evidence (Prasad.jpeg). Full conference PDF and DOI will be linked once the published file is uploaded.',
+    abstractNote: 'Title, authors, ORCIDs, affiliations, and abstract excerpt verified from uploaded manuscript photo (Prasad.jpeg). Official IEEE OCIT 2026 acceptance letter, full PDF, and DOI will be linked once uploaded.',
     tags: ['Artificial Neural Networks', 'Underwater Robotics', 'Environmental Sensors', 'Classification'],
   },
   {
@@ -216,42 +268,11 @@ export const RESEARCH_DATA = [
 
 export const PROJECTS_DATA = [
   {
-    id: 'phishguahrd',
-    name: 'PhishGuahrd (PhishGuard)',
-    category: 'Cybersecurity & Machine Learning',
-    status: 'Deployed & Active',
-    description:
-      'Offline URL phishing risk analyzer that extracts 14 lexical/structural URL features (length, dots, hyphens, IP host, HTTPS, subdomain depth, risky TLDs, punycode, shorteners) and scores risk using a Random Forest classifier with plain-English explanations.',
-    tech: ['Python', 'Flask', 'Random Forest (scikit-learn)', 'joblib', 'HTML/CSS/JS'],
-    githubUrl: 'https://github.com/prasadthorat25uid-arch/PhishGuahrd',
-    liveUrl: 'https://prasadthorat25uid-arch.github.io/PhishGuahrd/',
-    features: [
-      '14-feature lexical URL extraction pipeline (features.py)',
-      'Offline Random Forest classification without visiting suspicious URLs',
-      'Human-readable phishing risk score and breakdown reasons',
-    ],
-  },
-  {
-    id: 'sibsa-connect',
-    name: 'SIBSA CONNECT',
-    category: 'Full-Stack Web Platform',
-    status: 'Built & Repo Live',
-    description:
-      "Private member portal for the Sanjivani Integrated B.Tech Students' Association (SIBSA) with role-based access, PostgreSQL Row Level Security, and Vercel deployment architecture.",
-    tech: ['Next.js 14 (App Router)', 'TypeScript', 'Supabase Auth', 'PostgreSQL RLS', 'Vercel'],
-    githubUrl: 'https://github.com/prasadthorat25uid-arch/SIBSA-Connect',
-    liveUrl: null,
-    features: [
-      'Authenticated private student association workspace',
-      'Supabase PostgreSQL schema with Row Level Security policies',
-      'Next.js 14 App Router with strict TypeScript architecture',
-    ],
-  },
-  {
     id: 'barber-pro',
     name: 'BARBER PRO',
     category: 'SaaS / Startup Product (Shadow Protocol)',
-    status: 'Live Demo on Vercel',
+    statusGroup: 'Completed and deployed',
+    status: 'Completed & Deployed on Vercel',
     description:
       'Mobile-first multi-shop barber appointment booking platform built by Team Shadow Protocol. Supports customer discovery & slot booking, shop owner cover/logo/UPI QR management, and admin shop provisioning.',
     tech: ['React 18', 'Vite 6', 'Supabase', 'Lucide Icons', 'Vercel'],
@@ -264,58 +285,28 @@ export const PROJECTS_DATA = [
     ],
   },
   {
-    id: 'cybershield',
-    name: 'CyberShield',
-    category: 'Cybersecurity & AI',
-    status: 'Active Prototype',
+    id: 'phishguahrd',
+    name: 'PhishGuahrd (PhishGuard)',
+    category: 'Cybersecurity & Machine Learning',
+    statusGroup: 'Completed and deployed',
+    status: 'Completed & Deployed (GitHub Pages)',
     description:
-      'AI-assisted Network Intrusion Detection and Security Monitoring platform classifying network flows across Normal, DoS, PortScan, BruteForce, and Botnet traffic with explainable feature signals.',
-    tech: ['Python', 'FastAPI / Uvicorn', 'Random Forest', 'React + Vite', 'SQLite'],
-    githubUrl: 'https://github.com/prasadthorat25uid-arch/CyberShield',
-    liveUrl: null,
+      'Offline URL phishing risk analyzer that extracts 14 lexical/structural URL features (length, dots, hyphens, IP host, HTTPS, subdomain depth, risky TLDs, punycode, shorteners) and scores risk using a Random Forest classifier with plain-English explanations.',
+    tech: ['Python', 'Flask', 'Random Forest (scikit-learn)', 'joblib', 'HTML/CSS/JS'],
+    githubUrl: 'https://github.com/prasadthorat25uid-arch/PhishGuahrd',
+    liveUrl: 'https://prasadthorat25uid-arch.github.io/PhishGuahrd/',
     features: [
-      'Multi-class flow classification with confidence & risk scoring',
-      'CSV batch analysis & model retraining API endpoint',
-      'SQLite audit trail + React security monitoring dashboard',
-    ],
-  },
-  {
-    id: 'logsentinel',
-    name: 'LogSentinel',
-    category: 'Cybersecurity / SOC Tooling',
-    status: 'Active Prototype',
-    description:
-      'Local-first threat radar for SSH auth.log files detecting sliding-window brute-force attacks, credential stuffing, and critical post-failure compromise logins.',
-    tech: ['Python', 'Flask', 'HTML5 Canvas', 'Glassmorphism UI'],
-    githubUrl: 'https://github.com/prasadthorat25uid-arch/LogSentinel',
-    liveUrl: null,
-    features: [
-      'Sliding 5-minute window SSH brute-force & credential stuffing detection',
-      'Critical alert when an IP succeeds after repeated failures',
-      'Attacker severity leaderboard, timeline chart, and CSV report export',
-    ],
-  },
-  {
-    id: 'sentinel-swarm-ai',
-    name: 'Sentinel Swarm AI',
-    category: 'Cybersecurity / Cyber Range',
-    status: 'Active Starter System',
-    description:
-      'Authorized cyber-range security assessment suite enforcing strict host/port allowlists, bounded TCP checks, HTTP security header & cookie auditing, and Streamlit reporting.',
-    tech: ['Python', 'Streamlit', 'TCP/HTTP Auditing', 'JSON Reporting'],
-    githubUrl: 'https://github.com/prasadthorat25uid-arch/sentinel-swarm-ai',
-    liveUrl: null,
-    features: [
-      'Strict allowlist guardrails for safe authorized assessments',
-      'Security header, cookie flag, and server banner audit',
-      'Structured JSON findings & remediation dashboard',
+      '14-feature lexical URL extraction pipeline (features.py)',
+      'Offline Random Forest classification without visiting suspicious URLs',
+      'Human-readable phishing risk score and breakdown reasons',
     ],
   },
   {
     id: 'rise-club-portal',
     name: 'RISE Club Portal & Inauguration System',
     category: 'Campus Innovation Platform',
-    status: 'Live on Vercel',
+    statusGroup: 'Completed and deployed',
+    status: 'Completed & Deployed on Vercel',
     description:
       'Official website and member/team/task management portal for RISE (Research & Innovation Society for Emerging Intelligence) at Sanjivani University.',
     tech: ['JavaScript', 'HTML5 / CSS3', 'Vercel'],
@@ -331,7 +322,8 @@ export const PROJECTS_DATA = [
     id: 'gate-pass-system',
     name: 'Digital Gate Pass System',
     category: 'Web Application',
-    status: 'Live on GitHub Pages',
+    statusGroup: 'Completed and deployed',
+    status: 'Completed & Deployed (GitHub Pages)',
     description:
       'Self-contained QR-coded digital gate pass generator, Excel bulk importer, ZIP pass exporter, and door verification scanner built for Sanjivani University / SIBSA Freshers Party 2026.',
     tech: ['HTML5', 'JavaScript', 'QRCode.js', 'SheetJS', 'JSZip'],
@@ -344,10 +336,95 @@ export const PROJECTS_DATA = [
     ],
   },
   {
+    id: 'portfolio-prasad',
+    name: 'Prasad Portfolio (v1 & v2)',
+    category: 'Web Portfolio',
+    statusGroup: 'Completed and deployed',
+    status: 'Completed & Deployed',
+    description:
+      'Interactive personal portfolio web builds showcasing terminal boot sequences, skills, certifications, and downloadable resume.',
+    tech: ['HTML5', 'CSS3', 'JavaScript', 'GitHub Pages / Vercel'],
+    githubUrl: 'https://github.com/prasadthorat25uid-arch/portfolio_prasad_29',
+    liveUrl: 'https://prasadthorat25uid-arch.github.io/portfolio_prasad_29/',
+    features: [
+      'Terminal-style boot sequence with scramble text effect',
+      'Sections for About, Skills, Experience, Certifications, Events, and Resume',
+    ],
+  },
+  {
+    id: 'sibsa-connect',
+    name: 'SIBSA CONNECT',
+    category: 'Full-Stack Web Platform',
+    statusGroup: 'In development',
+    status: 'In Development (Repo Built, Awaiting Live Deploy)',
+    description:
+      "Private member portal for the Sanjivani Integrated B.Tech Students' Association (SIBSA) with role-based access, PostgreSQL Row Level Security, and Next.js App Router architecture.",
+    tech: ['Next.js 14 (App Router)', 'TypeScript', 'Supabase Auth', 'PostgreSQL RLS'],
+    githubUrl: 'https://github.com/prasadthorat25uid-arch/SIBSA-Connect',
+    liveUrl: null,
+    features: [
+      'Authenticated private student association workspace',
+      'Supabase PostgreSQL schema with Row Level Security policies',
+      'Next.js 14 App Router with strict TypeScript architecture',
+    ],
+  },
+  {
+    id: 'cybershield',
+    name: 'CyberShield',
+    category: 'Cybersecurity & AI',
+    statusGroup: 'In development',
+    status: 'In Development (Prototype)',
+    description:
+      'AI-assisted Network Intrusion Detection and Security Monitoring platform classifying network flows across Normal, DoS, PortScan, BruteForce, and Botnet traffic with explainable feature signals.',
+    tech: ['Python', 'FastAPI / Uvicorn', 'Random Forest', 'React + Vite', 'SQLite'],
+    githubUrl: 'https://github.com/prasadthorat25uid-arch/CyberShield',
+    liveUrl: null,
+    features: [
+      'Multi-class flow classification with confidence & risk scoring',
+      'CSV batch analysis & model retraining API endpoint',
+      'SQLite audit trail + React security monitoring dashboard',
+    ],
+  },
+  {
+    id: 'logsentinel',
+    name: 'LogSentinel',
+    category: 'Cybersecurity / SOC Tooling',
+    statusGroup: 'In development',
+    status: 'In Development (Local Prototype)',
+    description:
+      'Local-first threat radar for SSH auth.log files detecting sliding-window brute-force attacks, credential stuffing, and critical post-failure compromise logins.',
+    tech: ['Python', 'Flask', 'HTML5 Canvas', 'Glassmorphism UI'],
+    githubUrl: 'https://github.com/prasadthorat25uid-arch/LogSentinel',
+    liveUrl: null,
+    features: [
+      'Sliding 5-minute window SSH brute-force & credential stuffing detection',
+      'Critical alert when an IP succeeds after repeated failures',
+      'Attacker severity leaderboard, timeline chart, and CSV report export',
+    ],
+  },
+  {
+    id: 'sentinel-swarm-ai',
+    name: 'Sentinel Swarm AI',
+    category: 'Cybersecurity / Cyber Range',
+    statusGroup: 'In development',
+    status: 'In Development (Starter System)',
+    description:
+      'Authorized cyber-range security assessment suite enforcing strict host/port allowlists, bounded TCP checks, HTTP security header & cookie auditing, and Streamlit reporting.',
+    tech: ['Python', 'Streamlit', 'TCP/HTTP Auditing', 'JSON Reporting'],
+    githubUrl: 'https://github.com/prasadthorat25uid-arch/sentinel-swarm-ai',
+    liveUrl: null,
+    features: [
+      'Strict allowlist guardrails for safe authorized assessments',
+      'Security header, cookie flag, and server banner audit',
+      'Structured JSON findings & remediation dashboard',
+    ],
+  },
+  {
     id: 'scamshield',
     name: 'ScamShield — Fake Job Scam Detector',
     category: 'Cybersecurity / Consumer Safety (Shadow Protocol)',
-    status: 'Working Rule-Based Prototype',
+    statusGroup: 'In development',
+    status: 'In Development (Rule-Based Prototype)',
     description:
       'Rule-based job offer verifier built under Shadow Protocol that flags registration fee demands, sensitive document harvesting (Aadhaar/PAN/bank), free-email domains, and unrealistic salary red flags.',
     tech: ['JavaScript', 'Rule-Based NLP', 'Browser Prototype', 'Startup Pitch'],
@@ -363,7 +440,8 @@ export const PROJECTS_DATA = [
     id: 'patil-onsite-services',
     name: 'Patil Fuel Site / Patil Onsite Services',
     category: 'Web & Service Platform',
-    status: 'Repository Initialized (No Code Pushed Yet)',
+    statusGroup: 'In development',
+    status: 'In Development (Repository Initialized)',
     description:
       'GitHub repository initialized for Patil Onsite Services / Fuel Site. Currently empty on GitHub pending initial codebase push.',
     tech: ['Planned Web Stack'],
@@ -378,28 +456,30 @@ export const PROJECTS_DATA = [
     id: 'esp32-air-mouse',
     name: 'ESP32 Air Mouse',
     category: 'Embedded Systems & IoT',
-    status: 'Awaiting Project Files Upload',
+    statusGroup: 'Planned concepts',
+    status: 'Planned Concept / Awaiting Project Files',
     description:
-      'Requested hardware/embedded project slot for ESP32 Air Mouse. No firmware, schematic, or GitHub repository files were present in the uploaded archive or public GitHub yet.',
+      'Planned hardware/embedded HID project for an ESP32-based wireless Air Mouse. No firmware, schematic, or GitHub repository files are present in the uploaded archive yet.',
     tech: ['ESP32 (Pending File Verification)'],
     githubUrl: null,
     liveUrl: null,
     features: [
-      'Upload firmware (.ino / PlatformIO) or repo link to populate verified specs & media',
+      'Upload firmware (.ino / PlatformIO) or repo link to verify implementation status',
     ],
   },
   {
     id: 'medialert',
     name: 'MediAlert',
     category: 'HealthTech / Embedded & Software',
-    status: 'Awaiting Project Files Upload',
+    statusGroup: 'Planned concepts',
+    status: 'Planned Concept / Awaiting Project Files',
     description:
-      'Requested project slot for MediAlert. No source files, documentation, or GitHub repository were found in the uploaded archive or public GitHub yet.',
+      'Planned concept slot for MediAlert. No source files, documentation, or GitHub repository were found in the uploaded archive yet.',
     tech: ['Pending File Verification'],
     githubUrl: null,
     liveUrl: null,
     features: [
-      'Upload MediAlert project archive or repo link to populate verified features & screenshots',
+      'Upload MediAlert project archive or repo link to verify features & implementation status',
     ],
   },
 ];
@@ -507,22 +587,22 @@ export const SKILL_MATRIX_DATA = [
 
 export const ACHIEVEMENT_TIMELINE = [
   {
+    date: '2026-12-21',
+    title: 'Homingo Hackathon · Edition 01 (National AI Engineering Hackathon)',
+    org: 'Homingo (with Olostep, n8n, Keploy, Crustdata)',
+    category: 'Hackathon',
+    certId: 'homingo-hackathon-2026',
+    credentialId: 'HKC-26-R9UNZE',
+    fileUrl: '/assets/certificates/homingo-hackathon-2026.pdf',
+    summary: 'Submitted an AI Engineering hackathon project (Verify ID: HKC-26-R9UNZE).',
+  },
+  {
     date: '2026-12-17',
     title: 'International Workshop: Beyond the Idea — Turning Innovation into a Viable Business',
     org: 'Sanjivani University (with Curtin University & University of Delhi)',
     category: 'Innovation & Startup',
     certId: 'beyond-the-idea-international-workshop',
     summary: 'Represented Team Shadow Protocol at TEDx Hall, Sanjivani University.',
-  },
-  {
-    date: '2026-12-21',
-    title: 'Homingo Hackathon · Edition 01 (National AI Engineering Hackathon)',
-    org: 'Homingo (with Olostep, n8n, Keploy, Crustdata)',
-    category: 'Hackathon',
-    certId: null,
-    credentialId: 'HKC-26-R9UNZE',
-    fileUrl: '/assets/certificates/homingo-hackathon-2026.pdf',
-    summary: 'Submitted an AI Engineering hackathon project (Verify ID: HKC-26-R9UNZE).',
   },
   {
     date: '2026-10-11',

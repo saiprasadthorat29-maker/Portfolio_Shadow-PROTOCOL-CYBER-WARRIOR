@@ -232,7 +232,7 @@ export default function RecruiterModeView({
               <div key={proj.id} className="sp-glass" style={{ padding: 18, borderRadius: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                   <span className="sp-font-mono" style={{ fontSize: 11, color: '#c084fc' }}>{proj.category}</span>
-                  <span className="sp-badge">{proj.status}</span>
+                  <span className="sp-badge">{proj.statusGroup}</span>
                 </div>
                 <h3 style={{ fontSize: 16.5, fontWeight: 700 }}>{proj.name}</h3>
                 <p style={{ fontSize: 13, color: '#9ab0c9' }}>{proj.description}</p>

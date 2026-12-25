@@ -1,0 +1,123 @@
+import React from 'react';
+import { Gamepad2, Monitor, Play, Sliders, Sun, UserCheck, X } from 'lucide-react';
+
+export default function PauseSettingsModal({
+  open,
+  timeMode,
+  onChangeTimeMode,
+  graphicsQuality,
+  onChangeGraphicsQuality,
+  cameraSensitivity,
+  onChangeSensitivity,
+  showTouchControls,
+  onToggleTouchControls,
+  onEnterRecruiterMode,
+  onResume,
+}) {
+  if (!open) return null;
+
+  return (
+    <div className="sp-modal-overlay" onClick={onResume}>
+      <div className="sp-modal-box sp-glass" style={{ maxWidth: 620 }} onClick={(e) => e.stopPropagation()}>
+        <div className="sp-modal-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <Sliders size={19} color="#00f5d4" />
+            <div>
+              <div className="sp-font-mono" style={{ fontSize: 11, color: '#00f5d4' }}>
+                SHADOW PROTOCOL // SYSTEM MENU
+              </div>
+              <h2 className="sp-font-display" style={{ fontSize: 18, fontWeight: 800 }}>
+                PAUSE & WORLD SETTINGS
+              </h2>
+            </div>
+          </div>
+          <button className="sp-btn sp-btn-primary" onClick={onResume}>
+            <Play size={14} /> RESUME [ESC]
+          </button>
+        </div>
+
+        <div className="sp-modal-body" style={{ display: 'grid', gap: 18 }}>
+          {/* Time of Day */}
+          <div style={{ padding: 14, borderRadius: 12, background: 'rgba(10,17,32,0.9)', border: '1px solid var(--border-soft)' }}>
+            <div className="sp-font-mono" style={{ fontSize: 11, color: '#fbbf24', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <Sun size={13} /> DAY / NIGHT CYCLE
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {[
+                { id: 'cycle', label: 'Live Cycle' },
+                { id: 'day', label: 'Daylight' },
+                { id: 'sunset', label: 'Golden Sunset' },
+                { id: 'night', label: 'Cyber Night' },
+              ].map((opt) => (
+                <button
+                  key={opt.id}
+                  className={`sp-btn ${timeMode === opt.id ? 'sp-btn-primary' : ''}`}
+                  onClick={() => onChangeTimeMode(opt.id)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Graphics Quality */}
+          <div style={{ padding: 14, borderRadius: 12, background: 'rgba(10,17,32,0.9)', border: '1px solid var(--border-soft)' }}>
+            <div className="sp-font-mono" style={{ fontSize: 11, color: '#38bdf8', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <Monitor size={13} /> VISUAL QUALITY & POST-PROCESSING
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                className={`sp-btn ${graphicsQuality === 'high' ? 'sp-btn-primary' : ''}`}
+                onClick={() => onChangeGraphicsQuality('high')}
+              >
+                High (PBR + Bloom + Shadows)
+              </button>
+              <button
+                className={`sp-btn ${graphicsQuality === 'balanced' ? 'sp-btn-primary' : ''}`}
+                onClick={() => onChangeGraphicsQuality('balanced')}
+              >
+                Balanced (Fast FPS)
+              </button>
+            </div>
+          </div>
+
+          {/* Camera Sensitivity & Touch Controls */}
+          <div style={{ padding: 14, borderRadius: 12, background: 'rgba(10,17,32,0.9)', border: '1px solid var(--border-soft)', display: 'grid', gap: 12 }}>
+            <div>
+              <div className="sp-font-mono" style={{ fontSize: 11, color: '#9ab0c9', marginBottom: 6 }}>
+                CAMERA SENSITIVITY: {cameraSensitivity.toFixed(1)}x
+              </div>
+              <input
+                type="range"
+                min="0.4"
+                max="2.0"
+                step="0.1"
+                value={cameraSensitivity}
+                onChange={(e) => onChangeSensitivity(parseFloat(e.target.value))}
+                style={{ width: '100%', accentColor: '#00f5d4' }}
+              />
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+              <span style={{ fontSize: 13.5, color: '#cbd5e1', display: 'flex', alignItems: 'center', gap: 7 }}>
+                <Gamepad2 size={15} color="#00f5d4" /> Mobile Touch Joystick & Controls
+              </span>
+              <button className={`sp-btn ${showTouchControls ? 'sp-btn-primary' : ''}`} onClick={onToggleTouchControls}>
+                {showTouchControls ? 'Enabled' : 'Disabled'}
+              </button>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+            <button className="sp-btn" onClick={onEnterRecruiterMode}>
+              <UserCheck size={14} /> Switch to Recruiter Summary Mode
+            </button>
+            <button className="sp-btn sp-btn-primary" onClick={onResume}>
+              <X size={14} /> Return to SHADOW PROTOCOL
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
