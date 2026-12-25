@@ -65,6 +65,7 @@ export default function OpenWorldCanvas({
   timeMode,
   graphicsQuality,
   cameraSensitivity,
+  reducedMotion,
   initialPlayerPos,
   teleportRequest,
   onTeleportHandled,
@@ -88,15 +89,18 @@ export default function OpenWorldCanvas({
     certFramesMetaRef.current.push({ cert, x, z });
   }, []);
 
+  const dprRange =
+    graphicsQuality === 'high' ? [1, 1.75] : graphicsQuality === 'balanced' ? [1, 1.25] : [0.75, 1];
+
   return (
     <div className="sp-canvas-wrap">
       <CanvasErrorBoundary>
         <Canvas
-          shadows
-          dpr={graphicsQuality === 'high' ? [1, 2] : [1, 1.35]}
-          camera={{ fov: 58, near: 0.15, far: 360, position: [0, 4, 16] }}
+          shadows={graphicsQuality !== 'performance'}
+          dpr={dprRange}
+          camera={{ fov: 58, near: 0.15, far: 340, position: [0, 4, 16] }}
           gl={{
-            antialias: true,
+            antialias: graphicsQuality !== 'performance',
             powerPreference: 'high-performance',
             toneMapping: THREE.ACESFilmicToneMapping,
             toneMappingExposure: 1.08,
@@ -111,6 +115,7 @@ export default function OpenWorldCanvas({
                 certificates={certificates}
                 activeFloorCategory={activeFloorCategory}
                 timeMode={timeMode}
+                graphicsQuality={graphicsQuality}
                 playerPosRef={playerPosRef}
                 onRegisterCertMeta={handleRegisterCertMeta}
                 onClearCertMeta={handleClearCertMeta}
@@ -130,6 +135,7 @@ export default function OpenWorldCanvas({
                 onTelemetry={onTelemetry}
                 mobileInputRef={mobileInputRef}
                 cameraSensitivity={cameraSensitivity}
+                reducedMotion={reducedMotion}
               />
             </Physics>
 

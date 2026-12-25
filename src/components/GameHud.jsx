@@ -4,6 +4,7 @@ import {
   Car,
   CheckCircle2,
   Compass,
+  Layers,
   Map as MapIcon,
   MapPin,
   Pause,
@@ -27,6 +28,7 @@ export default function GameHud({
   showPerf,
   audioMuted,
   onToggleAudio,
+  onOpenDirectory,
   onOpenMap,
   onOpenPause,
   onTeleport,
@@ -103,9 +105,9 @@ export default function GameHud({
   return (
     <div className="sp-hud">
       {/* Top Row: Minimal GTA HUD */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, minWidth: 0 }}>
         {/* Top-Left: Player Status + Active Mission Objective */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 310 }}>
+        <div className="sp-hud-left" style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 310, minWidth: 0 }}>
           <div className="sp-glass sp-interactive" style={{ padding: '9px 13px', borderRadius: 12, display: 'flex', alignItems: 'center', gap: 10 }}>
             <img
               src={BRANDING.avatarUrl}
@@ -171,7 +173,7 @@ export default function GameHud({
                 <div style={{ fontSize: 12.5, fontWeight: 700, color: '#eef6ff', marginTop: 2 }}>
                   {activeMission.title}
                 </div>
-                <div style={{ fontSize: 11.5, color: '#9ab0c9', marginTop: 2 }}>
+                <div className="sp-hide-mobile" style={{ fontSize: 11.5, color: '#9ab0c9', marginTop: 2 }}>
                   {activeMission.objective}
                 </div>
                 <button
@@ -210,8 +212,8 @@ export default function GameHud({
         </div>
 
         {/* Top-Right: Clock + Minimap + Map & Pause Buttons */}
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8 }}>
-          <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8, flexShrink: 0 }}>
+          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
             {showPerf && perfStats && (
               <div
                 className="sp-glass sp-hide-mobile"
@@ -233,6 +235,9 @@ export default function GameHud({
             >
               {audioMuted ? <VolumeX size={14} color="#f59e0b" /> : <Volume2 size={14} color="#00f5d4" />}
             </button>
+            <button className="sp-btn sp-interactive" style={{ padding: '7px 11px' }} onClick={onOpenDirectory} title="Conventional Portfolio Navigation [N]">
+              <Layers size={14} color="#38bdf8" /> <span className="sp-hide-mobile">Portfolio</span>
+            </button>
             <button className="sp-btn sp-interactive" style={{ padding: '7px 11px' }} onClick={onOpenMap} title="Open City Map [M]">
               <MapIcon size={14} /> <span className="sp-hide-mobile">Map [M]</span>
             </button>
@@ -241,7 +246,7 @@ export default function GameHud({
             </button>
           </div>
 
-          <div className="sp-glass sp-interactive" style={{ padding: 8, borderRadius: 13, width: 174 }}>
+          <div className="sp-glass sp-interactive sp-radar-card" style={{ padding: 8, borderRadius: 13 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
               <span className="sp-font-mono" style={{ fontSize: 9.5, color: '#00f5d4', display: 'flex', alignItems: 'center', gap: 4 }}>
                 <Compass size={10} /> CITY RADAR
@@ -251,10 +256,9 @@ export default function GameHud({
               </span>
             </div>
             <svg
-              width="156"
-              height="156"
+              className="sp-radar-svg"
               viewBox="0 0 160 160"
-              style={{ background: '#050a14', borderRadius: 9, border: '1px solid rgba(0,245,212,0.22)', cursor: 'pointer' }}
+              style={{ display: 'block', background: '#050a14', borderRadius: 9, border: '1px solid rgba(0,245,212,0.22)', cursor: 'pointer' }}
               onClick={onOpenMap}
             >
               {[0, -45, 45].map((rx) => (
@@ -314,10 +318,12 @@ export default function GameHud({
           <div className="sp-glass sp-interactive" style={{ padding: '7px 16px', borderRadius: 99, display: 'flex', gap: 15, fontSize: 11, fontFamily: 'var(--font-mono)', color: '#9ab0c9' }}>
             <span><strong style={{ color: '#00f5d4' }}>WASD</strong> Move</span>
             <span><strong style={{ color: '#00f5d4' }}>Mouse</strong> Camera</span>
+            <span><strong style={{ color: '#00f5d4' }}>C</strong> Zoom</span>
             <span><strong style={{ color: '#00f5d4' }}>Shift</strong> Sprint</span>
             <span><strong style={{ color: '#00f5d4' }}>Space</strong> Jump</span>
             <span><strong style={{ color: '#00f5d4' }}>E</strong> Interact</span>
             <span><strong style={{ color: '#00f5d4' }}>F</strong> Vehicle</span>
+            <span><strong style={{ color: '#00f5d4' }}>N</strong> Portfolio</span>
             <span><strong style={{ color: '#00f5d4' }}>M</strong> Map</span>
             <span><strong style={{ color: '#00f5d4' }}>Esc</strong> Pause</span>
           </div>

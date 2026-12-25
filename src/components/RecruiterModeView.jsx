@@ -52,62 +52,96 @@ export default function RecruiterModeView({
 
   return (
     <div className="sp-recruiter-shell">
-      {/* Top Bar */}
-      <nav
+      {/* Sticky Top Header + Section Navigation */}
+      <header
         style={{
           position: 'sticky',
           top: 0,
           zIndex: 20,
-          padding: '14px 5vw',
-          background: 'rgba(5, 9, 18, 0.9)',
+          background: 'rgba(5, 9, 18, 0.94)',
           backdropFilter: 'blur(12px)',
           borderBottom: '1px solid rgba(0, 245, 212, 0.2)',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: 12,
-          flexWrap: 'wrap',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span className="sp-pulse-dot" />
-          <span className="sp-font-display" style={{ fontSize: 14, fontWeight: 800, color: '#00f5d4' }}>
-            SHADOW PROTOCOL // RECRUITER MODE
-          </span>
-        </div>
+        <nav
+          style={{
+            padding: '12px 4vw',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 10,
+            flexWrap: 'wrap',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span className="sp-pulse-dot" />
+            <span className="sp-font-display" style={{ fontSize: 13.5, fontWeight: 800, color: '#00f5d4' }}>
+              SHADOW PROTOCOL // RECRUITER MODE
+            </span>
+          </div>
 
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-          <a href="/assets/resume/Prasad_Thorat_Resume.pdf" download="Prasad_Sudhir_Thorat_Resume.pdf" className="sp-btn">
-            <Download size={14} /> Resume PDF
-          </a>
-          <a href={BRANDING.calendly} target="_blank" rel="noopener noreferrer" className="sp-btn sp-btn-amber">
-            <Calendar size={14} /> Schedule Call
-          </a>
-          <button className="sp-btn sp-btn-primary" onClick={onReturnToCity}>
-            <Gamepad2 size={15} /> Enter 3D City: SHADOW PROTOCOL
-          </button>
-        </div>
-      </nav>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <a href="/assets/resume/Prasad_Thorat_Resume.pdf" download="Prasad_Sudhir_Thorat_Resume.pdf" className="sp-btn">
+              <Download size={14} /> Resume PDF
+            </a>
+            <a href={BRANDING.calendly} target="_blank" rel="noopener noreferrer" className="sp-btn sp-btn-amber">
+              <Calendar size={14} /> Schedule Call
+            </a>
+            <button className="sp-btn sp-btn-primary" onClick={onReturnToCity}>
+              <Gamepad2 size={15} /> Enter 3D City: SHADOW PROTOCOL
+            </button>
+          </div>
+        </nav>
 
-      <main style={{ maxWidth: 1180, margin: '0 auto', padding: '40px 5vw 80px', display: 'grid', gap: 52 }}>
+        {/* Conventional Section Navigation Bar */}
+        <div
+          style={{
+            padding: '8px 4vw',
+            borderTop: '1px solid rgba(148,163,184,0.12)',
+            background: 'rgba(7, 13, 25, 0.78)',
+            display: 'flex',
+            gap: 6,
+            flexWrap: 'wrap',
+            justifyContent: 'center',
+          }}
+        >
+          {[
+            { id: '#rec-overview', label: 'Overview & Contact' },
+            { id: '#rec-experience', label: 'Experience & Education' },
+            { id: '#rec-research', label: 'Research Intelligence' },
+            { id: '#rec-projects', label: 'Project Holograms' },
+            { id: '#rec-skills', label: 'Skill Matrix' },
+            { id: '#rec-certificates', label: `Certificates (${certificates.length})` },
+            { id: '#rec-achievements', label: 'Career Timeline' },
+          ].map((item) => (
+            <a key={item.id} href={item.id} className="sp-btn" style={{ padding: '4px 9px', fontSize: 10.5 }}>
+              {item.label}
+            </a>
+          ))}
+        </div>
+      </header>
+
+      <main style={{ maxWidth: 1180, margin: '0 auto', padding: '26px 4vw 72px', display: 'grid', gap: 44, minWidth: 0 }}>
         {/* Hero Profile */}
         <section
+          id="rec-overview"
           className="sp-glass"
           style={{
-            padding: 28,
+            padding: '22px 20px',
             borderRadius: 18,
             display: 'flex',
-            gap: 28,
+            gap: 22,
             alignItems: 'center',
             flexWrap: 'wrap',
+            minWidth: 0,
           }}
         >
           <img
             src={BRANDING.avatarUrl}
             alt={BRANDING.playerName}
-            style={{ width: 136, height: 136, borderRadius: 16, objectFit: 'cover', border: '2px solid #00f5d4' }}
+            style={{ width: 120, height: 120, borderRadius: 16, objectFit: 'cover', border: '2px solid #00f5d4' }}
           />
-          <div style={{ flex: 1, minWidth: 260 }}>
+          <div style={{ flex: 1, minWidth: 'min(100%, 240px)' }}>
             <div className="sp-font-mono" style={{ fontSize: 12, color: '#00f5d4' }}>
               {BRANDING.cityName} • {BRANDING.playerCallsign}
             </div>
@@ -125,10 +159,10 @@ export default function RecruiterModeView({
               <a href={BRANDING.github} target="_blank" rel="noopener noreferrer" className="sp-btn">
                 <Github size={14} /> GitHub
               </a>
-              <a href={`mailto:${BRANDING.email}`} className="sp-btn">
+              <a href={`mailto:${BRANDING.email}`} className="sp-btn" style={{ wordBreak: 'break-all' }}>
                 <Mail size={14} /> Work: {BRANDING.email}
               </a>
-              <a href={`mailto:${BRANDING.personalEmail}`} className="sp-btn">
+              <a href={`mailto:${BRANDING.personalEmail}`} className="sp-btn" style={{ wordBreak: 'break-all' }}>
                 <Mail size={14} /> Personal: {BRANDING.personalEmail}
               </a>
               <a href={BRANDING.calendly} target="_blank" rel="noopener noreferrer" className="sp-btn sp-btn-amber">
@@ -139,7 +173,7 @@ export default function RecruiterModeView({
         </section>
 
         {/* Quick Stats */}
-        <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14 }}>
+        <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))', gap: 12 }}>
           {[
             { label: 'Verified Certificates', value: certificates.length, color: '#00f5d4' },
             { label: 'Public GitHub Repos', value: '25', color: '#a855f7' },
@@ -154,7 +188,7 @@ export default function RecruiterModeView({
         </section>
 
         {/* Experience & Education */}
-        <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 20 }}>
+        <section id="rec-experience" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: 18 }}>
           <div className="sp-glass" style={{ padding: 24, borderRadius: 16 }}>
             <div className="sp-font-mono" style={{ fontSize: 11.5, color: '#f59e0b', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 14 }}>
               <Briefcase size={14} /> EXPERIENCE & LEADERSHIP
@@ -192,7 +226,7 @@ export default function RecruiterModeView({
         </section>
 
         {/* Research */}
-        <section>
+        <section id="rec-research">
           <div className="sp-font-mono" style={{ fontSize: 12, color: '#38bdf8', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 6 }}>
             <BookOpen size={15} /> RESEARCH CENTER — PUBLICATIONS & MANUSCRIPTS
           </div>
@@ -223,11 +257,11 @@ export default function RecruiterModeView({
         </section>
 
         {/* Projects */}
-        <section>
+        <section id="rec-projects">
           <div className="sp-font-mono" style={{ fontSize: 12, color: '#a855f7', marginBottom: 14 }}>
             PROJECT LABORATORY
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))', gap: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 270px), 1fr))', gap: 14 }}>
             {PROJECTS_DATA.map((proj) => (
               <div key={proj.id} className="sp-glass" style={{ padding: 18, borderRadius: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
@@ -257,11 +291,11 @@ export default function RecruiterModeView({
         </section>
 
         {/* Skill Matrix */}
-        <section>
+        <section id="rec-skills">
           <div className="sp-font-mono" style={{ fontSize: 12, color: '#22d3ee', marginBottom: 14 }}>
             SKILL MATRIX (10 EVIDENCE-BACKED DOMAINS)
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 240px), 1fr))', gap: 12 }}>
             {SKILL_MATRIX_DATA.map((s) => (
               <div key={s.category} className="sp-glass" style={{ padding: 16, borderRadius: 12 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -277,7 +311,7 @@ export default function RecruiterModeView({
         </section>
 
         {/* Verified Certificate Vault */}
-        <section>
+        <section id="rec-certificates">
           <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, alignItems: 'center', marginBottom: 14 }}>
             <div className="sp-font-mono" style={{ fontSize: 12, color: '#00f5d4', display: 'flex', alignItems: 'center', gap: 6 }}>
               <Award size={15} /> VERIFIED CERTIFICATE VAULT ({filteredCerts.length} SHOWN / {certificates.length} INDEXED)
@@ -320,7 +354,7 @@ export default function RecruiterModeView({
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 240px), 1fr))', gap: 14 }}>
             {filteredCerts.map((cert) => (
               <div
                 key={cert.id}
@@ -340,7 +374,7 @@ export default function RecruiterModeView({
         </section>
 
         {/* Achievements & LinkedIn Audit */}
-        <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 20 }}>
+        <section id="rec-achievements" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: 18 }}>
           <div className="sp-glass" style={{ padding: 22, borderRadius: 16 }}>
             <div className="sp-font-mono" style={{ fontSize: 12, color: '#fbbf24', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
               <Trophy size={14} /> ACHIEVEMENT TIMELINE

@@ -1,10 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Gamepad2, Shield, UserCheck } from 'lucide-react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Eye, Gamepad2, Layers, Shield, Sparkles, UserCheck, X } from 'lucide-react';
 import initialCertificates from './data/certificates.json';
 import assetAudit from './data/assetAudit.json';
 import { BRANDING, CERTIFICATION_CATEGORIES, MISSIONS } from './data/portfolioData';
 import { DISTRICTS } from './data/districts';
-import OpenWorldCanvas from './world/OpenWorldCanvas';
 import { shadowAudio } from './world/audioEngine';
 import GameHud from './components/GameHud';
 import DistrictModal from './components/DistrictModal';
@@ -12,6 +11,8 @@ import CertificateViewerModal from './components/CertificateViewerModal';
 import CityMapModal from './components/CityMapModal';
 import PauseSettingsModal from './components/PauseSettingsModal';
 import RecruiterModeView from './components/RecruiterModeView';
+
+const OpenWorldCanvas = lazy(() => import('./world/OpenWorldCanvas'));
 
 const CAT_STORAGE_KEY = 'shadow_protocol_category_overrides_v1';
 const SAVE_STORAGE_KEY = 'shadow_protocol_save_v1';
@@ -41,6 +42,7 @@ export default function App() {
   const [activeCert, setActiveCert] = useState(null);
   const [showMap, setShowMap] = useState(false);
   const [showPause, setShowPause] = useState(false);
+  const [showDirectory, setShowDirectory] = useState(false);
 
   const savedInitial = useMemo(() => readSavedState(), []);
 
@@ -52,10 +54,22 @@ export default function App() {
   );
   const [audioMuted, setAudioMuted] = useState(() => Boolean(savedInitial.audioMuted));
   const [showPerf, setShowPerf] = useState(() => Boolean(savedInitial.showPerf));
+  const [reducedMotion, setReducedMotion] = useState(() => Boolean(savedInitial.reducedMotion));
+  const [highContrast, setHighContrast] = useState(() => Boolean(savedInitial.highContrast));
+  const [largeText, setLargeText] = useState(() => Boolean(savedInitial.largeText));
   const [perfStats, setPerfStats] = useState(null);
   const [showTouchControls, setShowTouchControls] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < 860 : false
   );
+
+  // Sync mobile touch controls when viewport crosses mobile breakpoint
+  useEffect(() => {
+    const onResize = () => {
+      setShowTouchControls(window.innerWidth < 860);
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   // Mission Tracking & Saved Spawn Position
   const [completedMissions, setCompletedMissions] = useState(() =>
@@ -129,12 +143,15 @@ export default function App() {
           cameraSensitivity,
           audioMuted,
           showPerf,
+          reducedMotion,
+          highContrast,
+          largeText,
         })
       );
     } catch {
       // ignore storage quota errors
     }
-  }, [completedMissions, timeMode, graphicsQuality, cameraSensitivity, audioMuted, showPerf]);
+  }, [completedMissions, timeMode, graphicsQuality, cameraSensitivity, audioMuted, showPerf, reducedMotion, highContrast, largeText]);
 
   // Throttled persistence of player world position
   useEffect(() => {
@@ -180,6 +197,9 @@ export default function App() {
     setCameraSensitivity(1.0);
     setAudioMuted(false);
     setShowPerf(false);
+    setReducedMotion(false);
+    setHighContrast(false);
+    setLargeText(false);
     setShowPause(false);
   }, []);
 
@@ -228,9 +248,10 @@ export default function App() {
     }
   }, [telemetry.nearby, handleOpenCert, handleOpenDistrict]);
 
-  // Global keys: Escape (close modals or toggle Pause), M (toggle Map), 1-8 (fast travel)
+  // Global keys: Escape (close modals or toggle Pause), M (toggle Map), N (Portfolio Directory), 1-8 (fast travel)
   useEffect(() => {
     const onKey = (e) => {
+      if (e.repeat) return;
       if (e.key === 'Escape') {
         if (activeCert) {
           setActiveCert(null);
@@ -238,6 +259,10 @@ export default function App() {
         }
         if (activeDistrict) {
           setActiveDistrict(null);
+          return;
+        }
+        if (showDirectory) {
+          setShowDirectory(false);
           return;
         }
         if (showMap) {
@@ -250,11 +275,15 @@ export default function App() {
         return;
       }
       if (mode === 'world' && !showIntro && !activeCert && !activeDistrict && !showPause) {
+        if (e.code === 'KeyN') {
+          setShowDirectory((v) => !v);
+          return;
+        }
         if (e.code === 'KeyM') {
           setShowMap((v) => !v);
           return;
         }
-        if (!showMap) {
+        if (!showMap && !showDirectory) {
           const matched = DISTRICTS.find((d) => d.hotkey === e.key);
           if (matched) handleTeleport(matched.id);
         }
@@ -262,41 +291,52 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [activeCert, activeDistrict, showMap, showPause, showIntro, mode, handleTeleport]);
+  }, [activeCert, activeDistrict, showDirectory, showMap, showPause, showIntro, mode, handleTeleport]);
 
   const paused =
     mode !== 'world' ||
     Boolean(activeDistrict) ||
     Boolean(activeCert) ||
+    showDirectory ||
     showMap ||
     showPause ||
     showIntro;
 
   const readyToEnter = !loadState.active || loadState.progress >= 100;
+  const a11yClasses = [
+    highContrast ? 'sp-a11y-contrast' : '',
+    largeText ? 'sp-a11y-large' : '',
+    reducedMotion ? 'sp-reduced-motion' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   return (
-    <div style={{ width: '100%', height: '100%', position: 'relative' }}>
+    <div className={a11yClasses} style={{ width: '100%', height: '100%', position: 'relative' }}>
       {mode === 'world' && (
         <>
-          <OpenWorldCanvas
-            certificates={certificates}
-            activeFloorCategory={activeFloorCategory}
-            paused={paused}
-            timeMode={timeMode}
-            graphicsQuality={graphicsQuality}
-            cameraSensitivity={cameraSensitivity}
-            initialPlayerPos={initialPlayerPos}
-            teleportRequest={teleportRequest}
-            onTeleportHandled={() => setTeleportRequest(null)}
-            onTelemetry={setTelemetry}
-            onTrafficTelemetry={setTrafficTelemetry}
-            onClockTick={setClockState}
-            onPerfSample={setPerfStats}
-            onOpenDistrict={handleOpenDistrict}
-            onOpenCert={handleOpenCert}
-            onLoadingProgress={setLoadState}
-            mobileInputRef={mobileInputRef}
-          />
+          <Suspense fallback={null}>
+            <OpenWorldCanvas
+              certificates={certificates}
+              activeFloorCategory={activeFloorCategory}
+              paused={paused}
+              timeMode={timeMode}
+              graphicsQuality={graphicsQuality}
+              cameraSensitivity={cameraSensitivity}
+              reducedMotion={reducedMotion}
+              initialPlayerPos={initialPlayerPos}
+              teleportRequest={teleportRequest}
+              onTeleportHandled={() => setTeleportRequest(null)}
+              onTelemetry={setTelemetry}
+              onTrafficTelemetry={setTrafficTelemetry}
+              onClockTick={setClockState}
+              onPerfSample={setPerfStats}
+              onOpenDistrict={handleOpenDistrict}
+              onOpenCert={handleOpenCert}
+              onLoadingProgress={setLoadState}
+              mobileInputRef={mobileInputRef}
+            />
+          </Suspense>
 
           <GameHud
             telemetry={telemetry}
@@ -308,6 +348,7 @@ export default function App() {
             showPerf={showPerf}
             audioMuted={audioMuted}
             onToggleAudio={handleToggleAudio}
+            onOpenDirectory={() => setShowDirectory(true)}
             onOpenMap={() => setShowMap(true)}
             onOpenPause={() => setShowPause(true)}
             onTeleport={handleTeleport}
@@ -377,6 +418,16 @@ export default function App() {
         onToggleAudio={handleToggleAudio}
         showPerf={showPerf}
         onTogglePerf={() => setShowPerf((v) => !v)}
+        reducedMotion={reducedMotion}
+        onToggleReducedMotion={() => setReducedMotion((v) => !v)}
+        highContrast={highContrast}
+        onToggleHighContrast={() => setHighContrast((v) => !v)}
+        largeText={largeText}
+        onToggleLargeText={() => setLargeText((v) => !v)}
+        onOpenDirectory={() => {
+          setShowPause(false);
+          setShowDirectory(true);
+        }}
         onResetProgress={handleResetProgress}
         onEnterRecruiterMode={() => {
           setShowPause(false);
@@ -385,37 +436,150 @@ export default function App() {
         onResume={() => setShowPause(false)}
       />
 
-      {/* Real Asset Loading Screen & Launch Overlay */}
+      {/* Conventional Portfolio Navigation Directory */}
+      {showDirectory && (
+        <div className="sp-modal-overlay" style={{ zIndex: 55 }} onClick={() => setShowDirectory(false)} role="dialog" aria-modal="true">
+          <div className="sp-modal-box sp-glass" style={{ maxWidth: 860 }} onClick={(e) => e.stopPropagation()}>
+            <div className="sp-modal-header">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <Layers size={19} color="#38bdf8" />
+                <div>
+                  <div className="sp-font-mono" style={{ fontSize: 11, color: '#38bdf8' }}>
+                    SHADOW PROTOCOL // CONVENTIONAL PORTFOLIO NAVIGATION
+                  </div>
+                  <h2 className="sp-font-display" style={{ fontSize: 18, fontWeight: 800 }}>
+                    DIRECT SECTION DIRECTORY
+                  </h2>
+                </div>
+              </div>
+              <button className="sp-btn" onClick={() => setShowDirectory(false)}>
+                <X size={15} /> CLOSE [ESC]
+              </button>
+            </div>
+            <div className="sp-modal-body" style={{ display: 'grid', gap: 14 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 12 }}>
+                {DISTRICTS.map((d) => (
+                  <div
+                    key={d.id}
+                    style={{
+                      padding: 14,
+                      borderRadius: 12,
+                      background: 'rgba(10, 17, 32, 0.92)',
+                      border: `1px solid ${d.color}44`,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 8,
+                    }}
+                  >
+                    <div className="sp-font-mono" style={{ fontSize: 10.5, color: d.color }}>
+                      [{d.hotkey}] {d.missionCode}
+                    </div>
+                    <strong style={{ fontSize: 15 }}>{d.name}</strong>
+                    <div style={{ fontSize: 12.5, color: '#9ab0c9', flex: 1 }}>{d.subtitle}</div>
+                    <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+                      <button
+                        className="sp-btn sp-btn-primary"
+                        style={{ flex: 1, padding: '6px 10px', fontSize: 11 }}
+                        onClick={() => {
+                          setShowDirectory(false);
+                          setShowIntro(false);
+                          handleOpenDistrict(d);
+                        }}
+                      >
+                        Open Section
+                      </button>
+                      <button
+                        className="sp-btn"
+                        style={{ padding: '6px 10px', fontSize: 11 }}
+                        onClick={() => {
+                          setShowDirectory(false);
+                          setShowIntro(false);
+                          handleTeleport(d.id);
+                        }}
+                      >
+                        Warp 3D
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, paddingTop: 6 }}>
+                <button
+                  className="sp-btn sp-btn-amber"
+                  onClick={() => {
+                    setShowDirectory(false);
+                    setShowIntro(false);
+                    setMode('recruiter');
+                  }}
+                >
+                  <UserCheck size={14} /> Open Full Recruiter Summary Page
+                </button>
+                <button
+                  className="sp-btn"
+                  onClick={() => {
+                    setShowDirectory(false);
+                    setShowIntro(false);
+                  }}
+                >
+                  <Gamepad2 size={14} /> Resume 3D Open-World Exploration
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Cinematic Opening Screen & Launch Portal */}
       {showIntro && mode === 'world' && (
-        <div className="sp-modal-overlay" style={{ zIndex: 50 }}>
-          <div className="sp-glass" style={{ maxWidth: 660, width: '100%', padding: 30, borderRadius: 20 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 15, marginBottom: 18 }}>
+        <div className="sp-modal-overlay sp-scanline-bg" style={{ zIndex: 50, background: 'radial-gradient(circle at 50% 25%, rgba(0,245,212,0.12), rgba(2,5,12,0.92))' }}>
+          <div className="sp-glass" style={{ maxWidth: 760, width: '100%', padding: '26px 28px', borderRadius: 20, borderColor: 'rgba(0,245,212,0.45)', maxHeight: '94vh', overflowY: 'auto' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 14, paddingBottom: 10, borderBottom: '1px solid var(--border-soft)' }}>
+              <span className="sp-font-mono" style={{ fontSize: 11, color: '#00f5d4', display: 'flex', alignItems: 'center', gap: 7 }}>
+                <span className="sp-pulse-dot" /> SHADOW PROTOCOL OS // INTERACTIVE CYBER WARRIOR UNIVERSE
+              </span>
+              <span className="sp-badge" style={{ color: '#fbbf24' }}>
+                <Sparkles size={11} /> SANJIVANI UNIVERSITY • B.TECH CSE
+              </span>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 18, marginBottom: 16, flexWrap: 'wrap' }}>
               <img
                 src={BRANDING.avatarUrl}
                 alt={BRANDING.playerName}
-                style={{ width: 66, height: 66, borderRadius: 14, objectFit: 'cover', border: '2px solid #00f5d4' }}
+                style={{ width: 78, height: 78, borderRadius: 16, objectFit: 'cover', border: '2px solid #00f5d4', boxShadow: '0 0 24px rgba(0,245,212,0.35)' }}
               />
-              <div>
-                <div className="sp-font-mono" style={{ fontSize: 11.5, color: '#00f5d4', letterSpacing: '0.1em' }}>
+              <div style={{ flex: 1, minWidth: 230 }}>
+                <div className="sp-font-mono" style={{ fontSize: 11.5, color: '#38bdf8', letterSpacing: '0.1em' }}>
                   {BRANDING.playerCallsign} // {BRANDING.tagline}
                 </div>
-                <h1 className="sp-font-display" style={{ fontSize: 28, fontWeight: 900, letterSpacing: '0.04em' }}>
+                <h1 className="sp-font-display" style={{ fontSize: 'clamp(24px, 3.6vw, 34px)', fontWeight: 900, letterSpacing: '0.05em', marginTop: 2 }}>
                   {BRANDING.cityName}
                 </h1>
-                <div style={{ fontSize: 14, color: '#9ab0c9' }}>
-                  {BRANDING.playerName} • {BRANDING.university}
+                <div style={{ fontSize: 14, color: '#cbd5e1', fontWeight: 600 }}>
+                  {BRANDING.playerName} — {BRANDING.subtitle}
                 </div>
               </div>
             </div>
 
-            <p style={{ fontSize: 14.5, color: '#cbd5e1', lineHeight: 1.65, marginBottom: 16 }}>
-              Enter an open-world 3D city powered by React Three Fiber &amp; Rapier physics featuring rigged characters, driveable GLB vehicles, live traffic &amp; day/night cycles, 6 career missions, and <strong>{certificates.length} verified certificates</strong>.
-            </p>
+            {/* Verified Portfolio Highlights */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 9, marginBottom: 16 }}>
+              {[
+                { k: `${certificates.length} VERIFIED CERTS`, v: '11-Floor Museum', c: '#00f5d4' },
+                { k: 'CYBERSECURITY INTERN', v: 'InternsPort Pvt. Ltd.', c: '#38bdf8' },
+                { k: 'RESEARCH WORK', v: 'IEEE OCIT & IGI Global', c: '#a855f7' },
+                { k: '6 STORY MISSIONS', v: 'Walkable 3D City', c: '#fbbf24' },
+              ].map((pill) => (
+                <div key={pill.k} style={{ padding: '9px 11px', borderRadius: 10, background: 'rgba(6, 13, 26, 0.88)', border: `1px solid ${pill.c}44` }}>
+                  <div className="sp-font-mono" style={{ fontSize: 10, color: pill.c }}>{pill.k}</div>
+                  <div style={{ fontSize: 12.5, fontWeight: 700, color: '#eef6ff', marginTop: 2 }}>{pill.v}</div>
+                </div>
+              ))}
+            </div>
 
             {/* Real Asset Loading Bar */}
-            <div style={{ marginBottom: 18 }}>
+            <div style={{ marginBottom: 15 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: 'var(--font-mono)', fontSize: 11, color: '#9ab0c9', marginBottom: 6 }}>
-                <span>{readyToEnter ? 'ALL 3D ASSETS & GLB MODELS READY' : `LOADING 3D WORLD ASSETS... (${loadState.item || 'models'})`}</span>
+                <span>{readyToEnter ? 'ALL 3D ASSETS & GLB MODELS READY' : `STREAMING 3D CITY & PHYSICS ENGINE... (${loadState.item || 'initializing'})`}</span>
                 <span style={{ color: '#00f5d4' }}>{readyToEnter ? '100%' : `${loadState.progress}%`}</span>
               </div>
               <div style={{ height: 7, borderRadius: 99, background: 'rgba(148,163,184,0.16)', overflow: 'hidden' }}>
@@ -430,37 +594,72 @@ export default function App() {
               </div>
             </div>
 
-            <div style={{ padding: '12px 14px', borderRadius: 12, background: 'rgba(5, 11, 22, 0.85)', border: '1px solid var(--border-soft)', marginBottom: 20, fontSize: 12.5, color: '#9ab0c9', display: 'grid', gap: 5 }}>
-              <div><strong style={{ color: '#00f5d4' }}>Move:</strong> WASD &nbsp;|&nbsp; <strong style={{ color: '#00f5d4' }}>Sprint:</strong> Shift &nbsp;|&nbsp; <strong style={{ color: '#00f5d4' }}>Jump:</strong> Space &nbsp;|&nbsp; <strong style={{ color: '#00f5d4' }}>Camera:</strong> Drag / Dbl-Click</div>
-              <div><strong style={{ color: '#00f5d4' }}>Interact:</strong> E &nbsp;|&nbsp; <strong style={{ color: '#00f5d4' }}>Drive Car/Bike:</strong> F &nbsp;|&nbsp; <strong style={{ color: '#00f5d4' }}>Map:</strong> M &nbsp;|&nbsp; <strong style={{ color: '#00f5d4' }}>Pause:</strong> Esc</div>
+            <div style={{ padding: '11px 14px', borderRadius: 12, background: 'rgba(5, 11, 22, 0.85)', border: '1px solid var(--border-soft)', marginBottom: 16, fontSize: 12, color: '#9ab0c9', display: 'grid', gap: 4 }}>
+              <div><strong style={{ color: '#00f5d4' }}>Move:</strong> WASD &nbsp;|&nbsp; <strong style={{ color: '#00f5d4' }}>Sprint:</strong> Shift &nbsp;|&nbsp; <strong style={{ color: '#00f5d4' }}>Jump:</strong> Space &nbsp;|&nbsp; <strong style={{ color: '#00f5d4' }}>Camera:</strong> Drag / Scroll / C</div>
+              <div><strong style={{ color: '#00f5d4' }}>Interact:</strong> E &nbsp;|&nbsp; <strong style={{ color: '#00f5d4' }}>Drive Car/Bike:</strong> F &nbsp;|&nbsp; <strong style={{ color: '#00f5d4' }}>Portfolio Nav:</strong> N &nbsp;|&nbsp; <strong style={{ color: '#00f5d4' }}>Map:</strong> M</div>
             </div>
 
-            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
               <button
                 className="sp-btn sp-btn-primary"
-                style={{ padding: '12px 22px', fontSize: 13 }}
+                style={{ padding: '11px 20px', fontSize: 13 }}
                 onClick={() => {
                   shadowAudio.init();
                   shadowAudio.resume();
                   setShowIntro(false);
                 }}
               >
-                <Gamepad2 size={16} /> {readyToEnter ? 'Enter SHADOW PROTOCOL' : 'Enter World (Streaming Assets)'}
+                <Gamepad2 size={16} /> {readyToEnter ? 'Enter 3D City: SHADOW PROTOCOL' : 'Enter World (Streaming Assets)'}
               </button>
               <button
-                className="sp-btn"
-                style={{ padding: '12px 18px', fontSize: 13 }}
+                className="sp-btn sp-btn-amber"
+                style={{ padding: '11px 16px', fontSize: 13 }}
                 onClick={() => {
                   setShowIntro(false);
                   setMode('recruiter');
                 }}
               >
-                <UserCheck size={16} /> Recruiter Summary Mode
+                <UserCheck size={16} /> Recruiter Mode (Skip 3D)
+              </button>
+              <button
+                className="sp-btn"
+                style={{ padding: '11px 16px', fontSize: 13 }}
+                onClick={() => setShowDirectory(true)}
+              >
+                <Layers size={15} /> Conventional Portfolio Nav
               </button>
             </div>
 
-            <div style={{ marginTop: 14, display: 'flex', alignItems: 'center', gap: 8, fontSize: 11.5, color: '#5b718a' }}>
-              <Shield size={13} color="#00f5d4" /> Privacy-shielded verified credential vault • {BRANDING.cityName}
+            {/* Quick Accessibility & Performance Presets */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, paddingTop: 10, borderTop: '1px solid var(--border-soft)' }}>
+              <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
+                <button
+                  className="sp-btn"
+                  style={{ padding: '5px 9px', fontSize: 10.5 }}
+                  onClick={() =>
+                    setGraphicsQuality((q) => (q === 'high' ? 'balanced' : q === 'balanced' ? 'performance' : 'high'))
+                  }
+                >
+                  Graphics: {graphicsQuality.toUpperCase()}
+                </button>
+                <button
+                  className={`sp-btn ${reducedMotion ? 'sp-btn-primary' : ''}`}
+                  style={{ padding: '5px 9px', fontSize: 10.5 }}
+                  onClick={() => setReducedMotion((v) => !v)}
+                >
+                  <Eye size={11} /> Reduced Motion
+                </button>
+                <button
+                  className={`sp-btn ${highContrast ? 'sp-btn-primary' : ''}`}
+                  style={{ padding: '5px 9px', fontSize: 10.5 }}
+                  onClick={() => setHighContrast((v) => !v)}
+                >
+                  High Contrast
+                </button>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: '#5b718a' }}>
+                <Shield size={12} color="#00f5d4" /> Privacy-shielded verified credential vault
+              </div>
             </div>
           </div>
         </div>

@@ -4,6 +4,16 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
   plugins: [react()],
   build: {
-    chunkSizeWarningLimit: 1200,
+    chunkSizeWarningLimit: 1300,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'react-vendor': ['react', 'react-dom', 'lucide-react'],
+          'three-core': ['three'],
+          'r3f-drei': ['@react-three/fiber', '@react-three/drei'],
+          'physics-postfx': ['@react-three/rapier', '@react-three/postprocessing', 'postprocessing'],
+        },
+      },
+    },
   },
 });

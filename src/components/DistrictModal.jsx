@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Activity,
   AlertCircle,
   Award,
   BookOpen,
@@ -8,14 +9,17 @@ import {
   Cpu,
   Download,
   ExternalLink,
+  Eye,
   FileCheck2,
   Github,
+  Globe,
   GraduationCap,
   Layers,
   Linkedin,
   Mail,
   Search,
   Shield,
+  Sparkles,
   Terminal,
   Trophy,
   UserCheck,
@@ -46,12 +50,17 @@ export default function DistrictModal({
 }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSkillCat, setSelectedSkillCat] = useState(SKILL_MATRIX_DATA[0].category);
+  const [cyberTab, setCyberTab] = useState('ops'); // 'ops' | 'skills'
   const [projectStatusFilter, setProjectStatusFilter] = useState('All');
+  const [selectedHologramId, setSelectedHologramId] = useState(PROJECTS_DATA[0].id);
+  const [embedLivePreview, setEmbedLivePreview] = useState(false);
+  const [showAllCertFloors, setShowAllCertFloors] = useState(false);
+  const [achievementFilter, setAchievementFilter] = useState('All');
   const [showAuditPanel, setShowAuditPanel] = useState(false);
 
   const floorCerts = useMemo(() => {
     return certificates.filter((c) => {
-      const matchesCat = c.category === activeFloorCategory;
+      const matchesCat = showAllCertFloors || c.category === activeFloorCategory;
       const q = searchQuery.trim().toLowerCase();
       if (!q) return matchesCat;
       return (
@@ -61,19 +70,24 @@ export default function DistrictModal({
           c.skills.some((s) => s.toLowerCase().includes(q)))
       );
     });
-  }, [certificates, activeFloorCategory, searchQuery]);
+  }, [certificates, activeFloorCategory, showAllCertFloors, searchQuery]);
 
   const filteredAchievements = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return ACHIEVEMENT_TIMELINE;
-    return ACHIEVEMENT_TIMELINE.filter(
-      (a) =>
+    return ACHIEVEMENT_TIMELINE.filter((a) => {
+      const catMatch =
+        achievementFilter === 'All' ||
+        a.category.toLowerCase().includes(achievementFilter.toLowerCase());
+      if (!catMatch) return false;
+      if (!q) return true;
+      return (
         a.title.toLowerCase().includes(q) ||
         a.org.toLowerCase().includes(q) ||
         a.category.toLowerCase().includes(q) ||
         a.summary.toLowerCase().includes(q)
-    );
-  }, [searchQuery]);
+      );
+    });
+  }, [searchQuery, achievementFilter]);
 
   if (!district) return null;
 
@@ -175,9 +189,17 @@ export default function DistrictModal({
             Switching floors updates both this holographic gallery and the 3D frames in the Certification Hall forecourt.
           </div>
         </div>
-        <button className="sp-btn sp-btn-amber" onClick={() => setShowAuditPanel((v) => !v)}>
-          <Shield size={14} /> {showAuditPanel ? 'Hide Indexing Audit' : 'Asset Indexing & Privacy Audit'}
-        </button>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            className={`sp-btn ${showAllCertFloors ? 'sp-btn-primary' : ''}`}
+            onClick={() => setShowAllCertFloors((v) => !v)}
+          >
+            <Layers size={14} /> {showAllCertFloors ? `Showing All ${certificates.length}` : `Browse All ${certificates.length}`}
+          </button>
+          <button className="sp-btn sp-btn-amber" onClick={() => setShowAuditPanel((v) => !v)}>
+            <Shield size={14} /> {showAuditPanel ? 'Hide Indexing Audit' : 'Asset Indexing & Privacy Audit'}
+          </button>
+        </div>
       </div>
 
       {showAuditPanel && (
@@ -196,11 +218,14 @@ export default function DistrictModal({
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(225px, 1fr))', gap: 10 }}>
         {CERTIFICATION_CATEGORIES.map((cat, idx) => {
           const count = certificates.filter((c) => c.category === cat).length;
-          const active = cat === activeFloorCategory;
+          const active = !showAllCertFloors && cat === activeFloorCategory;
           return (
             <button
               key={cat}
-              onClick={() => onSelectFloorCategory(cat)}
+              onClick={() => {
+                setShowAllCertFloors(false);
+                onSelectFloorCategory(cat);
+              }}
               style={{
                 textAlign: 'left',
                 padding: '11px 13px',
@@ -233,17 +258,16 @@ export default function DistrictModal({
 
       {floorCerts.length === 0 ? (
         <div style={{ padding: 28, borderRadius: 12, border: '1px dashed rgba(148, 163, 184, 0.3)', textAlign: 'center', color: '#9ab0c9' }}>
-          No certificates assigned to <strong>{activeFloorCategory}</strong> yet.
+          No certificates assigned to <strong>{showAllCertFloors ? 'All Floors' : activeFloorCategory}</strong> matching your search.
         </div>
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 14 }}>
           {floorCerts.map((cert) => (
             <div
               key={cert.id}
-              onClick={() => onOpenCert(cert)}
-              style={{ cursor: 'pointer', borderRadius: 12, overflow: 'hidden', border: '1px solid rgba(16, 185, 129, 0.28)', background: 'rgba(10, 17, 32, 0.92)', display: 'flex', flexDirection: 'column' }}
+              style={{ borderRadius: 12, overflow: 'hidden', border: '1px solid rgba(16, 185, 129, 0.28)', background: 'rgba(10, 17, 32, 0.92)', display: 'flex', flexDirection: 'column' }}
             >
-              <div style={{ height: 155, background: '#040812', position: 'relative' }}>
+              <div style={{ height: 155, background: '#040812', position: 'relative', cursor: 'pointer' }} onClick={() => onOpenCert(cert)}>
                 <img src={cert.thumbnailUrl} alt={cert.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                 {cert.needsReview && (
                   <span className="sp-badge" style={{ position: 'absolute', top: 8, right: 8, background: 'rgba(245, 158, 11, 0.9)', color: '#040812', fontWeight: 700 }}>
@@ -254,7 +278,23 @@ export default function DistrictModal({
               <div style={{ padding: 14, flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <div className="sp-font-mono" style={{ fontSize: 10.5, color: '#34d399' }}>{cert.issuer}</div>
                 <div style={{ fontSize: 14.5, fontWeight: 700, color: '#eef6ff' }}>{cert.title}</div>
-                <div className="sp-font-mono" style={{ fontSize: 11, color: '#9ab0c9', marginTop: 'auto', paddingTop: 6 }}>Issued: {cert.issueDate}</div>
+                <div className="sp-font-mono" style={{ fontSize: 11, color: '#9ab0c9', paddingTop: 2 }}>
+                  Issued: {cert.issueDate} • {cert.fileType.toUpperCase()}
+                </div>
+                <div style={{ display: 'flex', gap: 8, marginTop: 'auto', paddingTop: 8 }}>
+                  <button className="sp-btn sp-btn-primary" style={{ flex: 1, padding: '7px 10px' }} onClick={() => onOpenCert(cert)}>
+                    <Eye size={13} /> Preview
+                  </button>
+                  <a
+                    href={cert.fileUrl}
+                    download={cert.sourceFilename || `${cert.id}.${cert.fileType === 'pdf' ? 'pdf' : 'jpg'}`}
+                    className="sp-btn"
+                    style={{ padding: '7px 10px' }}
+                    title="Download original certificate"
+                  >
+                    <Download size={13} />
+                  </a>
+                </div>
               </div>
             </div>
           ))}
@@ -263,50 +303,92 @@ export default function DistrictModal({
     </div>
   );
 
-  const renderAchievementMuseum = () => (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <div style={{ position: 'relative' }}>
-        <Search size={16} style={{ position: 'absolute', left: 13, top: 12, color: '#5b718a' }} />
-        <input
-          type="text"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Search awards, hackathons, research recognitions, or leadership..."
-          style={{ width: '100%', padding: '10px 14px 10px 38px', borderRadius: 10, background: '#050b16', border: '1px solid rgba(251, 191, 36, 0.3)', color: '#eef6ff', fontSize: 13.5 }}
-        />
-      </div>
-      <div style={{ display: 'grid', gap: 14 }}>
-        {filteredAchievements.map((item, i) => {
-          const linkedCert = item.certId ? certificates.find((c) => c.id === item.certId) : null;
-          return (
-            <div key={i} style={{ padding: '16px 18px', borderRadius: 12, background: 'rgba(11, 18, 34, 0.9)', border: '1px solid rgba(251, 191, 36, 0.25)', borderLeft: '4px solid #fbbf24', display: 'flex', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
-              <div style={{ flex: 1, minWidth: 260 }}>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <span className="sp-font-mono" style={{ fontSize: 11.5, color: '#fbbf24' }}>{item.date}</span>
-                  <span className="sp-badge">{item.category}</span>
-                </div>
-                <h3 style={{ fontSize: 16, fontWeight: 700, marginTop: 6 }}>{item.title}</h3>
-                <div style={{ fontSize: 13, color: '#38bdf8', marginTop: 2 }}>{item.org}</div>
-                <p style={{ fontSize: 13.5, color: '#9ab0c9', marginTop: 6 }}>{item.summary}</p>
-              </div>
-              {linkedCert ? (
-                <button className="sp-btn sp-btn-amber" onClick={() => onOpenCert(linkedCert)}>
-                  <Trophy size={14} /> View Evidence
-                </button>
-              ) : item.fileUrl ? (
-                <a href={item.fileUrl} target="_blank" rel="noopener noreferrer" className="sp-btn sp-btn-amber">
-                  <ExternalLink size={14} /> View Evidence PDF
-                </a>
-              ) : null}
+  const renderAchievementMuseum = () => {
+    const timelineCats = ['All', 'Industry', 'Research', 'Leadership', 'Hackathon', 'Award'];
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <div style={{ padding: '14px 16px', borderRadius: 12, background: 'rgba(245, 158, 11, 0.08)', border: '1px solid rgba(245, 158, 11, 0.3)', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+          <div>
+            <div className="sp-font-mono" style={{ fontSize: 11, color: '#fbbf24' }}>
+              CAREER ACHIEVEMENT HALL // VERIFIED PROFESSIONAL TIMELINE
             </div>
-          );
-        })}
+            <div style={{ fontSize: 13.5, color: '#cbd5e1', marginTop: 4 }}>
+              Chronological record of industry internship, research pre-approvals, campus leadership, and competition recognitions.
+            </div>
+          </div>
+          <span className="sp-badge" style={{ color: '#fbbf24' }}>{ACHIEVEMENT_TIMELINE.length} Verified Milestones</span>
+        </div>
+
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {timelineCats.map((cat) => (
+            <button
+              key={cat}
+              className={`sp-btn ${achievementFilter === cat ? 'sp-btn-primary' : ''}`}
+              onClick={() => setAchievementFilter(cat)}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
+
+        <div style={{ position: 'relative' }}>
+          <Search size={16} style={{ position: 'absolute', left: 13, top: 12, color: '#5b718a' }} />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search career timeline, awards, hackathons, research, or leadership..."
+            style={{ width: '100%', padding: '10px 14px 10px 38px', borderRadius: 10, background: '#050b16', border: '1px solid rgba(251, 191, 36, 0.3)', color: '#eef6ff', fontSize: 13.5 }}
+          />
+        </div>
+
+        <div style={{ display: 'grid', gap: 14, borderLeft: '2px solid rgba(251, 191, 36, 0.35)', paddingLeft: 16, marginLeft: 6 }}>
+          {filteredAchievements.map((item, i) => {
+            const linkedCert = item.certId ? certificates.find((c) => c.id === item.certId) : null;
+            return (
+              <div key={i} style={{ padding: '16px 18px', borderRadius: 12, background: 'rgba(11, 18, 34, 0.92)', border: '1px solid rgba(251, 191, 36, 0.25)', display: 'flex', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
+                <div style={{ flex: 1, minWidth: 260 }}>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <span className="sp-font-mono" style={{ fontSize: 11.5, color: '#fbbf24' }}>{item.date}</span>
+                    <span className="sp-badge">{item.category}</span>
+                  </div>
+                  <h3 style={{ fontSize: 16, fontWeight: 700, marginTop: 6 }}>{item.title}</h3>
+                  <div style={{ fontSize: 13, color: '#38bdf8', marginTop: 2 }}>{item.org}</div>
+                  <p style={{ fontSize: 13.5, color: '#9ab0c9', marginTop: 6 }}>{item.summary}</p>
+                </div>
+                {linkedCert ? (
+                  <button className="sp-btn sp-btn-amber" onClick={() => onOpenCert(linkedCert)}>
+                    <Trophy size={14} /> View Evidence
+                  </button>
+                ) : item.fileUrl ? (
+                  <a href={item.fileUrl} target="_blank" rel="noopener noreferrer" className="sp-btn sp-btn-amber">
+                    <ExternalLink size={14} /> View Evidence PDF
+                  </a>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   const renderResearchLab = () => (
     <div style={{ display: 'grid', gap: 18 }}>
+      <div style={{ padding: '14px 16px', borderRadius: 12, background: 'rgba(56, 189, 248, 0.08)', border: '1px solid rgba(56, 189, 248, 0.3)', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
+        <div>
+          <div className="sp-font-mono" style={{ fontSize: 11, color: '#38bdf8' }}>
+            RESEARCH INTELLIGENCE ROOM // ACADEMIC PUBLICATIONS & MANUSCRIPTS
+          </div>
+          <div style={{ fontSize: 13.5, color: '#cbd5e1', marginTop: 4 }}>
+            Verified IEEE OCIT 2026 ANN underwater sensor study, IGI Global pre-approved chapter, and Sanjivani AI-IDS paper.
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <span className="sp-badge" style={{ color: '#38bdf8' }}>{RESEARCH_DATA.length} Research Works</span>
+          <span className="sp-badge" style={{ color: '#00f5d4' }}>2 AI / Cybersecurity Tracks</span>
+        </div>
+      </div>
       {RESEARCH_DATA.map((paper) => (
         <div key={paper.id} style={{ borderRadius: 14, background: 'rgba(10, 18, 34, 0.92)', border: '1px solid rgba(56, 189, 248, 0.32)', padding: 20, display: 'grid', gap: 14 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
@@ -389,9 +471,77 @@ export default function DistrictModal({
     const shown = PROJECTS_DATA.filter((p) =>
       projectStatusFilter === 'All' ? true : p.statusGroup === projectStatusFilter
     );
+    const activeHolo = PROJECTS_DATA.find((p) => p.id === selectedHologramId) || shown[0] || PROJECTS_DATA[0];
+    const holoColor =
+      activeHolo.statusGroup === 'Completed and deployed'
+        ? '#00f5d4'
+        : activeHolo.statusGroup === 'In development'
+        ? '#38bdf8'
+        : '#fbbf24';
 
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {/* Project Hologram System Active Projection */}
+        <div
+          style={{
+            padding: 18,
+            borderRadius: 14,
+            background: 'radial-gradient(circle at 85% 20%, rgba(168, 85, 247, 0.16), rgba(6, 12, 26, 0.96))',
+            border: `1px solid ${holoColor}66`,
+            display: 'grid',
+            gap: 12,
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+            <div className="sp-font-mono" style={{ fontSize: 11, color: '#c084fc', display: 'flex', alignItems: 'center', gap: 6 }}>
+              <Sparkles size={13} /> PROJECT HOLOGRAM SYSTEM // ACTIVE SCHEMATIC
+            </div>
+            <span className="sp-badge" style={{ color: holoColor }}>{activeHolo.statusGroup}</span>
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start' }}>
+            <div style={{ flex: 1, minWidth: 260 }}>
+              <h3 className="sp-font-display" style={{ fontSize: 20, fontWeight: 800, color: '#eef6ff' }}>{activeHolo.name}</h3>
+              <div className="sp-font-mono" style={{ fontSize: 11.5, color: holoColor, marginTop: 3 }}>{activeHolo.status}</div>
+              <p style={{ fontSize: 13.5, color: '#cbd5e1', marginTop: 8, lineHeight: 1.6 }}>{activeHolo.description}</p>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
+                {activeHolo.tech.map((t) => <span key={t} className="sp-badge">{t}</span>)}
+              </div>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 200 }}>
+              {activeHolo.githubUrl ? (
+                <a href={activeHolo.githubUrl} target="_blank" rel="noopener noreferrer" className="sp-btn">
+                  <Github size={14} /> Open GitHub Repository
+                </a>
+              ) : (
+                <span className="sp-badge">No public GitHub repo archived yet</span>
+              )}
+              {activeHolo.liveUrl ? (
+                <>
+                  <a href={activeHolo.liveUrl} target="_blank" rel="noopener noreferrer" className="sp-btn sp-btn-primary">
+                    <ExternalLink size={14} /> Launch Live Deployment
+                  </a>
+                  <button className="sp-btn" onClick={() => setEmbedLivePreview((v) => !v)}>
+                    <Globe size={14} /> {embedLivePreview ? 'Hide Demo Preview Frame' : 'Preview Live Demo Inline'}
+                  </button>
+                </>
+              ) : (
+                <span className="sp-badge" style={{ color: '#fbbf24' }}>No live deployment URL invented</span>
+              )}
+            </div>
+          </div>
+
+          {embedLivePreview && activeHolo.liveUrl && (
+            <div style={{ borderRadius: 10, overflow: 'hidden', border: '1px solid rgba(0, 245, 212, 0.35)', background: '#040812' }}>
+              <div style={{ padding: '6px 12px', borderBottom: '1px solid rgba(148,163,184,0.2)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, fontFamily: 'var(--font-mono)', color: '#9ab0c9' }}>
+                <span>LIVE DEMO SANDBOX: {activeHolo.liveUrl}</span>
+                <a href={activeHolo.liveUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#00f5d4' }}>Open in New Tab ↗</a>
+              </div>
+              <iframe src={activeHolo.liveUrl} title={activeHolo.name} style={{ width: '100%', height: 320, border: 'none', background: '#0a0f1c' }} />
+            </div>
+          )}
+        </div>
+
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {groups.map((grp) => (
             <button
@@ -412,14 +562,15 @@ export default function DistrictModal({
                 : proj.statusGroup === 'In development'
                 ? '#38bdf8'
                 : '#fbbf24';
+            const isSelected = activeHolo.id === proj.id;
             return (
               <div
                 key={proj.id}
                 style={{
                   padding: 18,
                   borderRadius: 14,
-                  background: 'rgba(11, 18, 34, 0.92)',
-                  border: `1px solid ${statusColor}44`,
+                  background: isSelected ? 'rgba(168, 85, 247, 0.12)' : 'rgba(11, 18, 34, 0.92)',
+                  border: `1px solid ${isSelected ? '#c084fc' : `${statusColor}44`}`,
                   display: 'flex',
                   flexDirection: 'column',
                   gap: 10,
@@ -439,14 +590,23 @@ export default function DistrictModal({
                   {proj.tech.map((t) => <span key={t} className="sp-badge" style={{ fontSize: 10.5 }}>{t}</span>)}
                 </div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingTop: 6 }}>
+                  <button
+                    className={`sp-btn ${isSelected ? 'sp-btn-primary' : ''}`}
+                    onClick={() => {
+                      setSelectedHologramId(proj.id);
+                      setEmbedLivePreview(false);
+                    }}
+                  >
+                    <Sparkles size={13} /> {isSelected ? 'Active Hologram' : 'Project Hologram'}
+                  </button>
                   {proj.githubUrl && (
                     <a href={proj.githubUrl} target="_blank" rel="noopener noreferrer" className="sp-btn">
-                      <Github size={13} /> GitHub Repo
+                      <Github size={13} /> GitHub
                     </a>
                   )}
                   {proj.liveUrl && (
                     <a href={proj.liveUrl} target="_blank" rel="noopener noreferrer" className="sp-btn sp-btn-primary">
-                      <ExternalLink size={13} /> Live Demo
+                      <ExternalLink size={13} /> Demo
                     </a>
                   )}
                 </div>
@@ -460,62 +620,133 @@ export default function DistrictModal({
 
   const renderCybersecurityTrainingCenter = () => {
     const activeCatObj = SKILL_MATRIX_DATA.find((s) => s.category === selectedSkillCat) || SKILL_MATRIX_DATA[0];
+    const cyberProjects = PROJECTS_DATA.filter(
+      (p) => p.category.toLowerCase().includes('cyber') || ['phishguahrd', 'cybershield', 'logsentinel', 'sentinel-swarm-ai', 'scamshield'].includes(p.id)
+    );
+    const internExp = EXPERIENCE_DATA.find((e) => e.id === 'internsport');
+
     return (
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 18 }}>
-        <div style={{ display: 'grid', gap: 8 }}>
-          {SKILL_MATRIX_DATA.map((cat) => {
-            const active = cat.category === selectedSkillCat;
-            return (
-              <button
-                key={cat.category}
-                onClick={() => setSelectedSkillCat(cat.category)}
-                style={{
-                  textAlign: 'left',
-                  padding: '11px 14px',
-                  borderRadius: 10,
-                  cursor: 'pointer',
-                  border: active ? '1px solid #38bdf8' : '1px solid var(--border-soft)',
-                  background: active ? 'rgba(56, 189, 248, 0.14)' : 'rgba(10, 17, 32, 0.85)',
-                  color: '#eef6ff',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                }}
-              >
-                <span style={{ fontWeight: 600, fontSize: 13.5 }}>{cat.category}</span>
-                <span className="sp-font-mono" style={{ fontSize: 12, color: cat.proficiency ? '#38bdf8' : '#fbbf24' }}>
-                  {cat.proficiency ? `${cat.proficiency}%` : 'Pending'}
-                </span>
-              </button>
-            );
-          })}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {/* Cyber Ops Center Switcher */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, alignItems: 'center', padding: '12px 14px', borderRadius: 12, background: 'rgba(56, 189, 248, 0.08)', border: '1px solid rgba(56, 189, 248, 0.3)' }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button className={`sp-btn ${cyberTab === 'ops' ? 'sp-btn-primary' : ''}`} onClick={() => setCyberTab('ops')}>
+              <Shield size={14} /> Cyber Operations &amp; Security Projects ({cyberProjects.length})
+            </button>
+            <button className={`sp-btn ${cyberTab === 'skills' ? 'sp-btn-primary' : ''}`} onClick={() => setCyberTab('skills')}>
+              <Activity size={14} /> 10-Domain Skill Matrix
+            </button>
+          </div>
+          <span className="sp-badge" style={{ color: '#00f5d4' }}>SOC &amp; Defensive Engineering</span>
         </div>
 
-        <div style={{ padding: 20, borderRadius: 14, background: 'rgba(10, 17, 32, 0.92)', border: '1px solid rgba(56, 189, 248, 0.35)', display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div>
-            <div className="sp-font-mono" style={{ fontSize: 11, color: '#38bdf8' }}>CYBERSECURITY & TECHNICAL SKILL MATRIX</div>
-            <h3 style={{ fontSize: 20, fontWeight: 700, marginTop: 4 }}>{activeCatObj.category}</h3>
-            <div style={{ fontSize: 12.5, color: '#9ab0c9', marginTop: 4 }}>{activeCatObj.evidenceLevel}</div>
-          </div>
-          <div style={{ display: 'grid', gap: 12 }}>
-            {activeCatObj.skills.map((sk) => (
-              <div key={sk.name} style={{ padding: 14, borderRadius: 10, background: 'rgba(5, 11, 22, 0.85)', border: '1px solid var(--border-soft)' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                  <span style={{ fontWeight: 600, fontSize: 14.5 }}>{sk.name}</span>
-                  <span className="sp-font-mono" style={{ fontSize: 12, color: sk.level ? '#00f5d4' : '#fbbf24' }}>
-                    {sk.level ? `${sk.level}%` : 'Unrated — Upload Files'}
-                  </span>
+        {cyberTab === 'ops' ? (
+          <div style={{ display: 'grid', gap: 14 }}>
+            {internExp && (
+              <div style={{ padding: 16, borderRadius: 12, background: 'rgba(11, 18, 34, 0.92)', border: '1px solid rgba(0, 245, 212, 0.35)', borderLeft: '4px solid #00f5d4' }}>
+                <div className="sp-font-mono" style={{ fontSize: 11, color: '#00f5d4' }}>VERIFIED INDUSTRY EXPERIENCE</div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
+                  <strong style={{ fontSize: 16 }}>{internExp.position} — {internExp.organization}</strong>
+                  <span className="sp-badge">{internExp.duration}</span>
                 </div>
-                {sk.level && (
-                  <div style={{ height: 7, borderRadius: 99, background: 'rgba(148, 163, 184, 0.16)', overflow: 'hidden', marginBottom: 8 }}>
-                    <div style={{ width: `${sk.level}%`, height: '100%', background: 'linear-gradient(90deg, #00f5d4, #38bdf8)' }} />
-                  </div>
-                )}
-                <div style={{ fontSize: 12.5, color: '#9ab0c9' }}><strong>Verified Evidence:</strong> {sk.evidence}</div>
+                <ul style={{ paddingLeft: 18, marginTop: 8, fontSize: 13, color: '#cbd5e1', display: 'grid', gap: 4 }}>
+                  {internExp.responsibilities.map((r, i) => <li key={i}>{r}</li>)}
+                </ul>
               </div>
-            ))}
+            )}
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 14 }}>
+              {cyberProjects.map((proj) => {
+                const statusColor = proj.statusGroup === 'Completed and deployed' ? '#00f5d4' : '#38bdf8';
+                return (
+                  <div key={proj.id} style={{ padding: 16, borderRadius: 12, background: 'rgba(10, 17, 32, 0.92)', border: `1px solid ${statusColor}44`, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                      <span className="sp-font-mono" style={{ fontSize: 10.5, color: '#38bdf8' }}>{proj.category}</span>
+                      <span className="sp-badge" style={{ color: statusColor }}>{proj.statusGroup}</span>
+                    </div>
+                    <h3 style={{ fontSize: 16.5, fontWeight: 700 }}>{proj.name}</h3>
+                    <p style={{ fontSize: 13, color: '#9ab0c9', lineHeight: 1.55 }}>{proj.description}</p>
+                    <ul style={{ paddingLeft: 16, fontSize: 12.2, color: '#cbd5e1', display: 'grid', gap: 3 }}>
+                      {proj.features.map((f, idx) => <li key={idx}>{f}</li>)}
+                    </ul>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 'auto', paddingTop: 6 }}>
+                      {proj.tech.map((t) => <span key={t} className="sp-badge" style={{ fontSize: 10 }}>{t}</span>)}
+                    </div>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingTop: 4 }}>
+                      {proj.githubUrl && (
+                        <a href={proj.githubUrl} target="_blank" rel="noopener noreferrer" className="sp-btn">
+                          <Github size={13} /> GitHub Repo
+                        </a>
+                      )}
+                      {proj.liveUrl && (
+                        <a href={proj.liveUrl} target="_blank" rel="noopener noreferrer" className="sp-btn sp-btn-primary">
+                          <ExternalLink size={13} /> Live Demo
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        ) : (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 18 }}>
+            <div style={{ display: 'grid', gap: 8 }}>
+              {SKILL_MATRIX_DATA.map((cat) => {
+                const active = cat.category === selectedSkillCat;
+                return (
+                  <button
+                    key={cat.category}
+                    onClick={() => setSelectedSkillCat(cat.category)}
+                    style={{
+                      textAlign: 'left',
+                      padding: '11px 14px',
+                      borderRadius: 10,
+                      cursor: 'pointer',
+                      border: active ? '1px solid #38bdf8' : '1px solid var(--border-soft)',
+                      background: active ? 'rgba(56, 189, 248, 0.14)' : 'rgba(10, 17, 32, 0.85)',
+                      color: '#eef6ff',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <span style={{ fontWeight: 600, fontSize: 13.5 }}>{cat.category}</span>
+                    <span className="sp-font-mono" style={{ fontSize: 12, color: cat.proficiency ? '#38bdf8' : '#fbbf24' }}>
+                      {cat.proficiency ? `${cat.proficiency}%` : 'Pending'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div style={{ padding: 20, borderRadius: 14, background: 'rgba(10, 17, 32, 0.92)', border: '1px solid rgba(56, 189, 248, 0.35)', display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div>
+                <div className="sp-font-mono" style={{ fontSize: 11, color: '#38bdf8' }}>CYBERSECURITY &amp; TECHNICAL SKILL MATRIX</div>
+                <h3 style={{ fontSize: 20, fontWeight: 700, marginTop: 4 }}>{activeCatObj.category}</h3>
+                <div style={{ fontSize: 12.5, color: '#9ab0c9', marginTop: 4 }}>{activeCatObj.evidenceLevel}</div>
+              </div>
+              <div style={{ display: 'grid', gap: 12 }}>
+                {activeCatObj.skills.map((sk) => (
+                  <div key={sk.name} style={{ padding: 14, borderRadius: 10, background: 'rgba(5, 11, 22, 0.85)', border: '1px solid var(--border-soft)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                      <span style={{ fontWeight: 600, fontSize: 14.5 }}>{sk.name}</span>
+                      <span className="sp-font-mono" style={{ fontSize: 12, color: sk.level ? '#00f5d4' : '#fbbf24' }}>
+                        {sk.level ? `${sk.level}%` : 'Unrated — Upload Files'}
+                      </span>
+                    </div>
+                    {sk.level && (
+                      <div style={{ height: 7, borderRadius: 99, background: 'rgba(148, 163, 184, 0.16)', overflow: 'hidden', marginBottom: 8 }}>
+                        <div style={{ width: `${sk.level}%`, height: '100%', background: 'linear-gradient(90deg, #00f5d4, #38bdf8)' }} />
+                      </div>
+                    )}
+                    <div style={{ fontSize: 12.5, color: '#9ab0c9' }}><strong>Verified Evidence:</strong> {sk.evidence}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   };

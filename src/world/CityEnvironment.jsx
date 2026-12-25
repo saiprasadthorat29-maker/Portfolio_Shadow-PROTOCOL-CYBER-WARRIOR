@@ -204,6 +204,7 @@ export default function CityEnvironment({
   certificates,
   activeFloorCategory,
   timeMode,
+  graphicsQuality = 'high',
   playerPosRef,
   onRegisterCertMeta,
   onClearCertMeta,
@@ -431,20 +432,22 @@ export default function CityEnvironment({
       {nightAmountState > 0.25 && (
         <Stars radius={160} depth={60} count={1800} factor={4} saturation={0.3} fade />
       )}
-      <Environment preset={nightAmountState > 0.5 ? 'night' : 'city'} />
+      {graphicsQuality !== 'performance' && (
+        <Environment preset={nightAmountState > 0.5 ? 'night' : 'city'} />
+      )}
 
       <hemisphereLight ref={hemiLightRef} args={['#bae6fd', '#1e293b', 0.8]} />
       <directionalLight
         ref={sunLightRef}
         position={[60, 75, 40]}
         intensity={2.1}
-        castShadow
-        shadow-mapSize={[2048, 2048]}
-        shadow-camera-left={-110}
-        shadow-camera-right={110}
-        shadow-camera-top={110}
-        shadow-camera-bottom={-110}
-        shadow-bias={-0.0004}
+        castShadow={graphicsQuality !== 'performance'}
+        shadow-mapSize={graphicsQuality === 'high' ? [1536, 1536] : [1024, 1024]}
+        shadow-camera-left={-100}
+        shadow-camera-right={100}
+        shadow-camera-top={100}
+        shadow-camera-bottom={-100}
+        shadow-bias={-0.0005}
       />
 
       {/* Continuous Ground Physics Slab + Sidewalk Deck */}

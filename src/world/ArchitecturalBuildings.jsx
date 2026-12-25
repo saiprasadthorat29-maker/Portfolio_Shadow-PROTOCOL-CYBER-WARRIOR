@@ -86,17 +86,17 @@ export function InstancedCityFurniture({ nightAmount }) {
   return (
     <group>
       {/* Instanced Tree Trunks & Canopies */}
-      <instancedMesh ref={trunkRef} args={[null, null, treePositions.length]} castShadow receiveShadow>
+      <instancedMesh ref={trunkRef} args={[null, null, treePositions.length]} receiveShadow>
         <cylinderGeometry args={[0.16, 0.28, 3.0, 8]} />
         <meshStandardMaterial color="#4a3728" roughness={0.92} />
       </instancedMesh>
-      <instancedMesh ref={canopyRef} args={[null, null, treePositions.length]} castShadow receiveShadow>
+      <instancedMesh ref={canopyRef} args={[null, null, treePositions.length]} receiveShadow>
         <dodecahedronGeometry args={[1.55, 1]} />
         <meshStandardMaterial color="#1f5138" roughness={0.84} />
       </instancedMesh>
 
       {/* Instanced Streetlamp Poles & Fixtures */}
-      <instancedMesh ref={poleRef} args={[null, null, lampPositions.length]} castShadow>
+      <instancedMesh ref={poleRef} args={[null, null, lampPositions.length]}>
         <cylinderGeometry args={[0.08, 0.13, 6.4, 8]} />
         <meshStandardMaterial color="#1e293b" metalness={0.82} roughness={0.28} />
       </instancedMesh>
@@ -110,8 +110,8 @@ export function InstancedCityFurniture({ nightAmount }) {
       </instancedMesh>
 
       {/* Instanced Plaza Security Bollards */}
-      <instancedMesh ref={bollardRef} args={[null, null, bollardPositions.length]} castShadow>
-        <cylinderGeometry args={[0.12, 0.14, 0.9, 10]} />
+      <instancedMesh ref={bollardRef} args={[null, null, bollardPositions.length]}>
+        <cylinderGeometry args={[0.12, 0.14, 0.9, 8]} />
         <meshStandardMaterial color="#334155" metalness={0.75} roughness={0.35} />
       </instancedMesh>
     </group>
@@ -168,7 +168,7 @@ function WalkableInteriorBuilding({ district: d, facade, sign, brickMats, nightA
         </group>
       </RigidBody>
 
-      {/* Interior Wall Display Panels */}
+      {/* Interior Wall Display Panels & Building-Specific Holographic Modules */}
       <mesh position={[-w / 2 + 0.45, 2.5, 0]} rotation={[0, Math.PI / 2, 0]}>
         <planeGeometry args={[depth * 0.55, 2.4]} />
         <meshStandardMaterial color="#081426" emissive={d.color} emissiveIntensity={0.45} />
@@ -177,6 +177,53 @@ function WalkableInteriorBuilding({ district: d, facade, sign, brickMats, nightA
         <planeGeometry args={[depth * 0.55, 2.4]} />
         <meshStandardMaterial color="#081426" emissive={d.color} emissiveIntensity={0.45} />
       </mesh>
+
+      {d.id === 'cybersecurity-center' && (
+        <group position={[0, 2.75, -depth * 0.25]}>
+          <mesh rotation={[Math.PI / 2, 0, 0]}>
+            <torusGeometry args={[1.4, 0.04, 8, 28]} />
+            <meshStandardMaterial color="#38bdf8" emissive="#38bdf8" emissiveIntensity={1.6} />
+          </mesh>
+          <mesh position={[-2.2, -0.4, 0.5]} rotation={[0, 0.4, 0]}>
+            <planeGeometry args={[1.7, 1.1]} />
+            <meshStandardMaterial color="#03121e" emissive="#0ea5e9" emissiveIntensity={0.9} />
+          </mesh>
+          <mesh position={[2.2, -0.4, 0.5]} rotation={[0, -0.4, 0]}>
+            <planeGeometry args={[1.7, 1.1]} />
+            <meshStandardMaterial color="#03121e" emissive="#0ea5e9" emissiveIntensity={0.9} />
+          </mesh>
+        </group>
+      )}
+
+      {(d.id === 'project-dev-center' || d.id === 'research-lab') && (
+        <group position={[0, 2.9, -depth * 0.25]}>
+          <mesh>
+            <icosahedronGeometry args={[0.72, 0]} />
+            <meshStandardMaterial color={d.color} emissive={d.color} emissiveIntensity={1.5} wireframe />
+          </mesh>
+          <mesh rotation={[Math.PI / 2.4, 0.3, 0]}>
+            <torusGeometry args={[1.15, 0.035, 8, 24]} />
+            <meshStandardMaterial color={d.color} emissive={d.color} emissiveIntensity={1.3} />
+          </mesh>
+        </group>
+      )}
+
+      {(d.id === 'achievement-museum' || d.id === 'certification-hall') && (
+        <group>
+          {[-w * 0.28, w * 0.28].map((px, i) => (
+            <group key={i} position={[px, 0.18, 0.8]}>
+              <mesh position={[0, 0.65, 0]}>
+                <cylinderGeometry args={[0.42, 0.52, 1.3, 12]} />
+                <meshStandardMaterial color="#111827" metalness={0.75} roughness={0.25} />
+              </mesh>
+              <mesh position={[0, 1.75, 0]}>
+                <octahedronGeometry args={[0.35, 0]} />
+                <meshStandardMaterial color={d.color} emissive={d.color} emissiveIntensity={1.5} />
+              </mesh>
+            </group>
+          ))}
+        </group>
+      )}
 
       {/* Interior Ceiling Light */}
       <pointLight position={[0, 4.5, 0]} intensity={12} distance={w * 1.4} color="#e0f2fe" />

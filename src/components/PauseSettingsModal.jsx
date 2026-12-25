@@ -1,7 +1,9 @@
 import React from 'react';
 import {
   Activity,
+  Eye,
   Gamepad2,
+  Layers,
   Monitor,
   Play,
   RotateCcw,
@@ -27,6 +29,13 @@ export default function PauseSettingsModal({
   onToggleAudio,
   showPerf,
   onTogglePerf,
+  reducedMotion,
+  onToggleReducedMotion,
+  highContrast,
+  onToggleHighContrast,
+  largeText,
+  onToggleLargeText,
+  onOpenDirectory,
   onResetProgress,
   onEnterRecruiterMode,
   onResume,
@@ -95,6 +104,12 @@ export default function PauseSettingsModal({
               >
                 Balanced (Fast FPS)
               </button>
+              <button
+                className={`sp-btn ${graphicsQuality === 'performance' ? 'sp-btn-primary' : ''}`}
+                onClick={() => onChangeGraphicsQuality('performance')}
+              >
+                Performance (Max FPS)
+              </button>
             </div>
           </div>
 
@@ -143,8 +158,29 @@ export default function PauseSettingsModal({
             </div>
           </div>
 
+          {/* Accessibility & Conventional Navigation */}
+          <div style={{ padding: 14, borderRadius: 12, background: 'rgba(10,17,32,0.9)', border: '1px solid var(--border-soft)', display: 'grid', gap: 10 }}>
+            <div className="sp-font-mono" style={{ fontSize: 11, color: '#a855f7', display: 'flex', alignItems: 'center', gap: 6 }}>
+              <Eye size={13} /> ACCESSIBILITY &amp; READABILITY
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button className={`sp-btn ${reducedMotion ? 'sp-btn-primary' : ''}`} onClick={onToggleReducedMotion}>
+                Reduced Motion: {reducedMotion ? 'ON' : 'OFF'}
+              </button>
+              <button className={`sp-btn ${highContrast ? 'sp-btn-primary' : ''}`} onClick={onToggleHighContrast}>
+                High Contrast HUD: {highContrast ? 'ON' : 'OFF'}
+              </button>
+              <button className={`sp-btn ${largeText ? 'sp-btn-primary' : ''}`} onClick={onToggleLargeText}>
+                Larger UI Text: {largeText ? 'ON' : 'OFF'}
+              </button>
+            </div>
+          </div>
+
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button className="sp-btn" onClick={onOpenDirectory}>
+                <Layers size={14} /> Portfolio Directory
+              </button>
               <button className="sp-btn" onClick={onEnterRecruiterMode}>
                 <UserCheck size={14} /> Recruiter Summary Mode
               </button>

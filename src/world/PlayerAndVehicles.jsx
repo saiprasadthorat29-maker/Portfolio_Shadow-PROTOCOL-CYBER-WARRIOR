@@ -106,6 +106,7 @@ export default function PlayerAndVehicles({
   onTelemetry,
   mobileInputRef,
   cameraSensitivity = 1,
+  reducedMotion = false,
 }) {
   const { camera, gl, scene } = useThree();
   const { rapier, world } = useRapier();
@@ -282,6 +283,10 @@ export default function PlayerAndVehicles({
 
       if (e.code === 'KeyE') triggerInteract();
       if (e.code === 'KeyF') toggleVehicle();
+      if (e.code === 'KeyC') {
+        const s = stateRef.current;
+        s.camDist = s.camDist < 6.2 ? 7.0 : s.camDist < 9.2 ? 10.5 : 5.2;
+      }
       if (e.code === 'Space') {
         const pRb = playerRbRef.current;
         if (!stateRef.current.inVehicle && pRb && stateRef.current.onGround) {
@@ -576,7 +581,7 @@ export default function PlayerAndVehicles({
 
     // Critically-damped third-person shoulder camera + raycast wall collision
     const desiredLook = new THREE.Vector3(pNow.x, pNow.y + 0.8, pNow.z);
-    s.smoothLook.lerp(desiredLook, Math.min(1, dt * 15));
+    s.smoothLook.lerp(desiredLook, reducedMotion ? 1 : Math.min(1, dt * 15));
 
     const desiredDist = s.inVehicle ? s.camDist + 2.2 : s.camDist;
     const horiz = Math.cos(s.camPitch) * desiredDist;
