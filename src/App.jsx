@@ -1,9 +1,9 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Eye, Gamepad2, Layers, Shield, Sparkles, UserCheck, X } from 'lucide-react';
-import initialCertificates from './data/certificates.json';
+import { Eye, Gamepad2, Layers, Shield, ShieldCheck, Sparkles, UserCheck, X } from 'lucide-react';
 import assetAudit from './data/assetAudit.json';
-import { BRANDING, CERTIFICATION_CATEGORIES, MISSIONS } from './data/portfolioData';
+import { CERTIFICATION_CATEGORIES, MISSIONS } from './data/portfolioData';
 import { DISTRICTS } from './data/districts';
+import { useProfile } from './context/ProfileContext';
 import { shadowAudio } from './world/audioEngine';
 import GameHud from './components/GameHud';
 import DistrictModal from './components/DistrictModal';
@@ -11,10 +11,10 @@ import CertificateViewerModal from './components/CertificateViewerModal';
 import CityMapModal from './components/CityMapModal';
 import PauseSettingsModal from './components/PauseSettingsModal';
 import RecruiterModeView from './components/RecruiterModeView';
+import AdminDashboardModal from './components/AdminDashboardModal';
 
 const OpenWorldCanvas = lazy(() => import('./world/OpenWorldCanvas'));
 
-const CAT_STORAGE_KEY = 'shadow_protocol_category_overrides_v1';
 const SAVE_STORAGE_KEY = 'shadow_protocol_save_v1';
 
 function readSavedState() {
@@ -27,22 +27,23 @@ function readSavedState() {
 }
 
 export default function App() {
+  const { profile, changeCertificateCategory } = useProfile();
+  const BRANDING = profile.branding;
+  const certificates = profile.certificates;
+
   const [mode, setMode] = useState('world'); // 'world' | 'recruiter'
   const [showIntro, setShowIntro] = useState(true);
   const [loadState, setLoadState] = useState({ active: true, progress: 0, item: '' });
-  const [categoryOverrides, setCategoryOverrides] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem(CAT_STORAGE_KEY) || '{}');
-    } catch {
-      return {};
-    }
-  });
   const [activeFloorCategory, setActiveFloorCategory] = useState(CERTIFICATION_CATEGORIES[0]);
   const [activeDistrict, setActiveDistrict] = useState(null);
   const [activeCert, setActiveCert] = useState(null);
   const [showMap, setShowMap] = useState(false);
   const [showPause, setShowPause] = useState(false);
   const [showDirectory, setShowDirectory] = useState(false);
+  const [showAdmin, setShowAdmin] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).get('admin') === '1';
+  });
 
   const savedInitial = useMemo(() => readSavedState(), []);
 
@@ -105,12 +106,6 @@ export default function App() {
     interactRequested: false,
     vehicleToggleRequested: false,
   });
-
-  const certificates = useMemo(() => {
-    return initialCertificates.map((c) =>
-      categoryOverrides[c.id] ? { ...c, category: categoryOverrides[c.id] } : c
-    );
-  }, [categoryOverrides]);
 
   const completeMissionByDistrict = useCallback((districtId) => {
     const mission = MISSIONS.find((m) => m.targetDistrictId === districtId);
@@ -185,12 +180,10 @@ export default function App() {
   const handleResetProgress = useCallback(() => {
     try {
       localStorage.removeItem(SAVE_STORAGE_KEY);
-      localStorage.removeItem(CAT_STORAGE_KEY);
     } catch {
       // ignore
     }
     setCompletedMissions([]);
-    setCategoryOverrides({});
     setInitialPlayerPos([0, 1.5, 8]);
     setTimeMode('cycle');
     setGraphicsQuality('high');
@@ -203,18 +196,13 @@ export default function App() {
     setShowPause(false);
   }, []);
 
-  const handleChangeCategory = useCallback((certId, newCat) => {
-    setCategoryOverrides((prev) => {
-      const next = { ...prev, [certId]: newCat };
-      try {
-        localStorage.setItem(CAT_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // ignore storage quota errors
-      }
-      return next;
-    });
-    setActiveCert((prev) => (prev && prev.id === certId ? { ...prev, category: newCat } : prev));
-  }, []);
+  const handleChangeCategory = useCallback(
+    (certId, newCat) => {
+      changeCertificateCategory(certId, newCat);
+      setActiveCert((prev) => (prev && prev.id === certId ? { ...prev, category: newCat } : prev));
+    },
+    [changeCertificateCategory]
+  );
 
   const handleOpenDistrict = useCallback(
     (district) => {
@@ -253,6 +241,10 @@ export default function App() {
     const onKey = (e) => {
       if (e.repeat) return;
       if (e.key === 'Escape') {
+        if (showAdmin) {
+          setShowAdmin(false);
+          return;
+        }
         if (activeCert) {
           setActiveCert(null);
           return;
@@ -274,7 +266,7 @@ export default function App() {
         }
         return;
       }
-      if (mode === 'world' && !showIntro && !activeCert && !activeDistrict && !showPause) {
+      if (mode === 'world' && !showIntro && !showAdmin && !activeCert && !activeDistrict && !showPause) {
         if (e.code === 'KeyN') {
           setShowDirectory((v) => !v);
           return;
@@ -291,12 +283,13 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [activeCert, activeDistrict, showDirectory, showMap, showPause, showIntro, mode, handleTeleport]);
+  }, [showAdmin, activeCert, activeDistrict, showDirectory, showMap, showPause, showIntro, mode, handleTeleport]);
 
   const paused =
     mode !== 'world' ||
     Boolean(activeDistrict) ||
     Boolean(activeCert) ||
+    showAdmin ||
     showDirectory ||
     showMap ||
     showPause ||
@@ -348,6 +341,7 @@ export default function App() {
             showPerf={showPerf}
             audioMuted={audioMuted}
             onToggleAudio={handleToggleAudio}
+            onOpenAdmin={() => setShowAdmin(true)}
             onOpenDirectory={() => setShowDirectory(true)}
             onOpenMap={() => setShowMap(true)}
             onOpenPause={() => setShowPause(true)}
@@ -364,6 +358,7 @@ export default function App() {
           certificates={certificates}
           audit={assetAudit}
           onOpenCert={handleOpenCert}
+          onOpenAdmin={() => setShowAdmin(true)}
           onReturnToCity={() => {
             setShowIntro(false);
             setMode('world');
@@ -427,6 +422,10 @@ export default function App() {
         onOpenDirectory={() => {
           setShowPause(false);
           setShowDirectory(true);
+        }}
+        onOpenAdmin={() => {
+          setShowPause(false);
+          setShowAdmin(true);
         }}
         onResetProgress={handleResetProgress}
         onEnterRecruiterMode={() => {
@@ -628,6 +627,13 @@ export default function App() {
               >
                 <Layers size={15} /> Conventional Portfolio Nav
               </button>
+              <button
+                className="sp-btn"
+                style={{ padding: '11px 16px', fontSize: 13 }}
+                onClick={() => setShowAdmin(true)}
+              >
+                <ShieldCheck size={15} color="#00f5d4" /> Admin LinkedIn Sync
+              </button>
             </div>
 
             {/* Quick Accessibility & Performance Presets */}
@@ -664,6 +670,7 @@ export default function App() {
           </div>
         </div>
       )}
+      <AdminDashboardModal open={showAdmin} onClose={() => setShowAdmin(false)} />
     </div>
   );
 }

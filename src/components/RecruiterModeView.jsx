@@ -16,23 +16,30 @@ import {
   Trophy,
 } from 'lucide-react';
 import {
-  ACHIEVEMENT_TIMELINE,
-  BRANDING,
   CERTIFICATION_CATEGORIES,
-  EDUCATION_DATA,
-  EXPERIENCE_DATA,
   LINKEDIN_VERIFICATION_REPORT,
-  PROJECTS_DATA,
-  RESEARCH_DATA,
-  SKILL_MATRIX_DATA,
 } from '../data/portfolioData';
+import { useProfile } from '../context/ProfileContext';
+import { downloadGeneratedResumePdf } from '../utils/resumePdfGenerator';
+import OnlineResumePanel from './OnlineResumePanel';
 
 export default function RecruiterModeView({
-  certificates,
+  certificates: certificatesProp,
   audit,
   onOpenCert,
+  onOpenAdmin,
   onReturnToCity,
 }) {
+  const { profile } = useProfile();
+  const BRANDING = profile.branding;
+  const EXPERIENCE_DATA = profile.experience || [];
+  const EDUCATION_DATA = profile.education || {};
+  const RESEARCH_DATA = profile.research || [];
+  const PROJECTS_DATA = profile.projects || [];
+  const SKILL_MATRIX_DATA = profile.skills || [];
+  const ACHIEVEMENT_TIMELINE = profile.achievements || [];
+  const certificates = certificatesProp || profile.certificates || [];
+
   const [selectedCat, setSelectedCat] = useState('All');
   const [search, setSearch] = useState('');
 
@@ -45,7 +52,7 @@ export default function RecruiterModeView({
       return (
         c.title.toLowerCase().includes(q) ||
         c.issuer.toLowerCase().includes(q) ||
-        c.skills.some((s) => s.toLowerCase().includes(q))
+        (c.skills || []).some((s) => s.toLowerCase().includes(q))
       );
     });
   }, [certificates, selectedCat, search]);
@@ -81,12 +88,21 @@ export default function RecruiterModeView({
           </div>
 
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            <a href="/assets/resume/Prasad_Thorat_Resume.pdf" download="Prasad_Sudhir_Thorat_Resume.pdf" className="sp-btn">
-              <Download size={14} /> Resume PDF
-            </a>
+            <button
+              className="sp-btn"
+              onClick={() => downloadGeneratedResumePdf(profile)}
+              title={`Download Dynamic ATS Resume v${profile.resumeVersionNumber || 1}.0`}
+            >
+              <Download size={14} /> ATS Resume v{profile.resumeVersionNumber || 1}.0
+            </button>
             <a href={BRANDING.calendly} target="_blank" rel="noopener noreferrer" className="sp-btn sp-btn-amber">
               <Calendar size={14} /> Schedule Call
             </a>
+            {onOpenAdmin && (
+              <button className="sp-btn" onClick={onOpenAdmin}>
+                <ShieldCheck size={14} color="#00f5d4" /> Admin Sync
+              </button>
+            )}
             <button className="sp-btn sp-btn-primary" onClick={onReturnToCity}>
               <Gamepad2 size={15} /> Enter 3D City: SHADOW PROTOCOL
             </button>
@@ -107,6 +123,7 @@ export default function RecruiterModeView({
         >
           {[
             { id: '#rec-overview', label: 'Overview & Contact' },
+            { id: '#rec-resume', label: `ATS Resume v${profile.resumeVersionNumber || 1}.0` },
             { id: '#rec-experience', label: 'Experience & Education' },
             { id: '#rec-research', label: 'Research Intelligence' },
             { id: '#rec-projects', label: 'Project Holograms' },
@@ -150,7 +167,7 @@ export default function RecruiterModeView({
             </h1>
             <p style={{ fontSize: 15.5, color: '#38bdf8', marginTop: 4, fontWeight: 600 }}>{BRANDING.subtitle}</p>
             <p style={{ fontSize: 14, color: '#9ab0c9', marginTop: 8, maxWidth: '68ch' }}>
-              {EDUCATION_DATA.program} at {EDUCATION_DATA.institution} ({EDUCATION_DATA.currentStatus}). Focused on Software Engineering, Artificial Intelligence, Cybersecurity, and Technology Innovation.
+              {profile.about}
             </p>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 16 }}>
               <a href={BRANDING.linkedin} target="_blank" rel="noopener noreferrer" className="sp-btn">
@@ -185,6 +202,14 @@ export default function RecruiterModeView({
               <div className="sp-font-mono" style={{ fontSize: 11.5, color: '#9ab0c9', marginTop: 4 }}>{st.label}</div>
             </div>
           ))}
+        </section>
+
+        {/* Online Professional Resume & Version History */}
+        <section id="rec-resume">
+          <div className="sp-font-mono" style={{ fontSize: 12, color: '#00f5d4', marginBottom: 14 }}>
+            ONLINE PROFESSIONAL RESUME &amp; VERSION HISTORY
+          </div>
+          <OnlineResumePanel />
         </section>
 
         {/* Experience & Education */}

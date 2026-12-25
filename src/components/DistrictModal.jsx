@@ -26,20 +26,15 @@ import {
   X,
 } from 'lucide-react';
 import {
-  ACHIEVEMENT_TIMELINE,
-  BRANDING,
   CERTIFICATION_CATEGORIES,
-  EDUCATION_DATA,
-  EXPERIENCE_DATA,
   LINKEDIN_VERIFICATION_REPORT,
-  PROJECTS_DATA,
-  RESEARCH_DATA,
-  SKILL_MATRIX_DATA,
 } from '../data/portfolioData';
+import { useProfile } from '../context/ProfileContext';
+import OnlineResumePanel from './OnlineResumePanel';
 
 export default function DistrictModal({
   district,
-  certificates,
+  certificates: certificatesProp,
   audit,
   activeFloorCategory,
   onSelectFloorCategory,
@@ -48,11 +43,21 @@ export default function DistrictModal({
   onEnterRecruiterMode,
   onClose,
 }) {
+  const { profile } = useProfile();
+  const BRANDING = profile.branding;
+  const EXPERIENCE_DATA = profile.experience || [];
+  const EDUCATION_DATA = profile.education || {};
+  const RESEARCH_DATA = profile.research || [];
+  const PROJECTS_DATA = profile.projects || [];
+  const SKILL_MATRIX_DATA = profile.skills || [];
+  const ACHIEVEMENT_TIMELINE = profile.achievements || [];
+  const certificates = certificatesProp || profile.certificates || [];
+
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedSkillCat, setSelectedSkillCat] = useState(SKILL_MATRIX_DATA[0].category);
+  const [selectedSkillCat, setSelectedSkillCat] = useState(() => SKILL_MATRIX_DATA[0]?.category || 'Programming');
   const [cyberTab, setCyberTab] = useState('ops'); // 'ops' | 'skills'
   const [projectStatusFilter, setProjectStatusFilter] = useState('All');
-  const [selectedHologramId, setSelectedHologramId] = useState(PROJECTS_DATA[0].id);
+  const [selectedHologramId, setSelectedHologramId] = useState(() => PROJECTS_DATA[0]?.id || 'barber-pro');
   const [embedLivePreview, setEmbedLivePreview] = useState(false);
   const [showAllCertFloors, setShowAllCertFloors] = useState(false);
   const [achievementFilter, setAchievementFilter] = useState('All');
@@ -67,7 +72,7 @@ export default function DistrictModal({
         matchesCat &&
         (c.title.toLowerCase().includes(q) ||
           c.issuer.toLowerCase().includes(q) ||
-          c.skills.some((s) => s.toLowerCase().includes(q)))
+          (c.skills || []).some((s) => s.toLowerCase().includes(q)))
       );
     });
   }, [certificates, activeFloorCategory, showAllCertFloors, searchQuery]);
@@ -87,7 +92,7 @@ export default function DistrictModal({
         a.summary.toLowerCase().includes(q)
       );
     });
-  }, [searchQuery, achievementFilter]);
+  }, [ACHIEVEMENT_TIMELINE, searchQuery, achievementFilter]);
 
   if (!district) return null;
 
@@ -753,52 +758,44 @@ export default function DistrictModal({
 
   const renderRecruitmentHQ = () => (
     <div style={{ display: 'grid', gap: 18 }}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 20 }}>
-        <div style={{ borderRadius: 12, overflow: 'hidden', border: '1px solid rgba(244, 63, 94, 0.35)', background: '#070d19' }}>
-          <iframe
-            src="/assets/resume/Prasad_Thorat_Resume.pdf#view=FitH"
-            title="Prasad Thorat Resume PDF"
-            style={{ width: '100%', height: 420, border: 'none' }}
-          />
+      <OnlineResumePanel onResumeAction={onResumeInspected} />
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: 16 }}>
+        <div style={{ padding: 18, borderRadius: 12, background: 'rgba(11, 18, 34, 0.92)', border: '1px solid var(--border-soft)' }}>
+          <div className="sp-font-mono" style={{ fontSize: 11, color: '#f43f5e' }}>RECRUITMENT HEADQUARTERS</div>
+          <h3 style={{ fontSize: 20, fontWeight: 700, marginTop: 4 }}>{BRANDING.playerName}</h3>
+          <p style={{ fontSize: 13.5, color: '#9ab0c9', marginTop: 6 }}>{BRANDING.subtitle}</p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 16 }}>
+            <a
+              href="/assets/resume/Prasad_Thorat_Resume.pdf"
+              download="Prasad_Sudhir_Thorat_Resume.pdf"
+              className="sp-btn"
+              onClick={() => onResumeInspected?.()}
+            >
+              <Download size={14} /> Static Archive PDF
+            </a>
+            <button className="sp-btn sp-btn-primary" onClick={onEnterRecruiterMode}>
+              <UserCheck size={14} /> Recruiter Summary Mode
+            </button>
+          </div>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div style={{ padding: 18, borderRadius: 12, background: 'rgba(11, 18, 34, 0.92)', border: '1px solid var(--border-soft)' }}>
-            <div className="sp-font-mono" style={{ fontSize: 11, color: '#f43f5e' }}>RECRUITMENT HEADQUARTERS</div>
-            <h3 style={{ fontSize: 20, fontWeight: 700, marginTop: 4 }}>{BRANDING.playerName}</h3>
-            <p style={{ fontSize: 13.5, color: '#9ab0c9', marginTop: 6 }}>{BRANDING.subtitle}</p>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 16 }}>
-              <a
-                href="/assets/resume/Prasad_Thorat_Resume.pdf"
-                download="Prasad_Sudhir_Thorat_Resume.pdf"
-                className="sp-btn sp-btn-primary"
-                onClick={() => onResumeInspected?.()}
-              >
-                <Download size={14} /> Download PDF Resume
-              </a>
-              <button className="sp-btn" onClick={onEnterRecruiterMode}>
-                <UserCheck size={14} /> Recruiter Summary Mode
-              </button>
-            </div>
-          </div>
-
-          <div style={{ padding: 18, borderRadius: 12, background: 'rgba(11, 18, 34, 0.92)', border: '1px solid var(--border-soft)', display: 'grid', gap: 9 }}>
-            <a href={BRANDING.linkedin} target="_blank" rel="noopener noreferrer" className="sp-btn" style={{ justifyContent: 'flex-start' }}>
-              <Linkedin size={15} color="#38bdf8" /> LinkedIn Profile
-            </a>
-            <a href={BRANDING.github} target="_blank" rel="noopener noreferrer" className="sp-btn" style={{ justifyContent: 'flex-start' }}>
-              <Github size={15} color="#00f5d4" /> GitHub (prasadthorat25uid-arch)
-            </a>
-            <a href={`mailto:${BRANDING.email}`} className="sp-btn" style={{ justifyContent: 'flex-start' }}>
-              <Mail size={15} color="#fbbf24" /> Work: {BRANDING.email}
-            </a>
-            <a href={`mailto:${BRANDING.personalEmail}`} className="sp-btn" style={{ justifyContent: 'flex-start' }}>
-              <Mail size={15} color="#00f5d4" /> Personal: {BRANDING.personalEmail}
-            </a>
-            <a href={BRANDING.calendly} target="_blank" rel="noopener noreferrer" className="sp-btn sp-btn-amber" style={{ justifyContent: 'flex-start' }}>
-              <Calendar size={15} /> Book 10-Min Calendly Call
-            </a>
-          </div>
+        <div style={{ padding: 18, borderRadius: 12, background: 'rgba(11, 18, 34, 0.92)', border: '1px solid var(--border-soft)', display: 'grid', gap: 9 }}>
+          <a href={BRANDING.linkedin} target="_blank" rel="noopener noreferrer" className="sp-btn" style={{ justifyContent: 'flex-start' }}>
+            <Linkedin size={15} color="#38bdf8" /> LinkedIn Profile
+          </a>
+          <a href={BRANDING.github} target="_blank" rel="noopener noreferrer" className="sp-btn" style={{ justifyContent: 'flex-start' }}>
+            <Github size={15} color="#00f5d4" /> GitHub (prasadthorat25uid-arch)
+          </a>
+          <a href={`mailto:${BRANDING.email}`} className="sp-btn" style={{ justifyContent: 'flex-start', wordBreak: 'break-all' }}>
+            <Mail size={15} color="#fbbf24" /> Work: {BRANDING.email}
+          </a>
+          <a href={`mailto:${BRANDING.personalEmail}`} className="sp-btn" style={{ justifyContent: 'flex-start', wordBreak: 'break-all' }}>
+            <Mail size={15} color="#00f5d4" /> Personal: {BRANDING.personalEmail}
+          </a>
+          <a href={BRANDING.calendly} target="_blank" rel="noopener noreferrer" className="sp-btn sp-btn-amber" style={{ justifyContent: 'flex-start' }}>
+            <Calendar size={15} /> Book 10-Min Calendly Call
+          </a>
         </div>
       </div>
 

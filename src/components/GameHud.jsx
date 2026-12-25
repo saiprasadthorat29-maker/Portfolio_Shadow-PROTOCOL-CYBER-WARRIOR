@@ -9,6 +9,7 @@ import {
   MapPin,
   Pause,
   Shield,
+  ShieldCheck,
   Sun,
   Trophy,
   Volume2,
@@ -28,6 +29,7 @@ export default function GameHud({
   showPerf,
   audioMuted,
   onToggleAudio,
+  onOpenAdmin,
   onOpenDirectory,
   onOpenMap,
   onOpenPause,
@@ -234,6 +236,9 @@ export default function GameHud({
               aria-label={audioMuted ? 'Unmute Environmental Audio' : 'Mute Environmental Audio'}
             >
               {audioMuted ? <VolumeX size={14} color="#f59e0b" /> : <Volume2 size={14} color="#00f5d4" />}
+            </button>
+            <button className="sp-btn sp-interactive" style={{ padding: '7px 10px' }} onClick={onOpenAdmin} title="Admin LinkedIn & Resume Sync">
+              <ShieldCheck size={14} color="#00f5d4" /> <span className="sp-hide-mobile">Admin</span>
             </button>
             <button className="sp-btn sp-interactive" style={{ padding: '7px 11px' }} onClick={onOpenDirectory} title="Conventional Portfolio Navigation [N]">
               <Layers size={14} color="#38bdf8" /> <span className="sp-hide-mobile">Portfolio</span>

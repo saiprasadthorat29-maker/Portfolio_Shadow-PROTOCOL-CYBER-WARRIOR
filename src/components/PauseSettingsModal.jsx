@@ -7,6 +7,7 @@ import {
   Monitor,
   Play,
   RotateCcw,
+  ShieldCheck,
   Sliders,
   Sun,
   UserCheck,
@@ -36,6 +37,7 @@ export default function PauseSettingsModal({
   largeText,
   onToggleLargeText,
   onOpenDirectory,
+  onOpenAdmin,
   onResetProgress,
   onEnterRecruiterMode,
   onResume,
@@ -180,6 +182,9 @@ export default function PauseSettingsModal({
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <button className="sp-btn" onClick={onOpenDirectory}>
                 <Layers size={14} /> Portfolio Directory
+              </button>
+              <button className="sp-btn" onClick={onOpenAdmin}>
+                <ShieldCheck size={14} color="#00f5d4" /> Admin Sync
               </button>
               <button className="sp-btn" onClick={onEnterRecruiterMode}>
                 <UserCheck size={14} /> Recruiter Summary Mode
