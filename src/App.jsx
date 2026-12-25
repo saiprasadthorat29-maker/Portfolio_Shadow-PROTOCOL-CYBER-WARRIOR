@@ -39,6 +39,7 @@ export default function App() {
     sprint: false,
     jumpRequested: false,
     interactRequested: false,
+    vehicleToggleRequested: false,
   });
 
   const certificates = useMemo(() => {
@@ -82,6 +83,8 @@ export default function App() {
       handleOpenCert(telemetry.nearby.cert);
     } else if (telemetry.nearby?.type === 'district') {
       handleOpenDistrict(telemetry.nearby.district);
+    } else if (telemetry.nearby?.type === 'bike' && mobileInputRef.current) {
+      mobileInputRef.current.vehicleToggleRequested = true;
     } else if (mobileInputRef.current) {
       mobileInputRef.current.interactRequested = true;
     }
@@ -221,8 +224,8 @@ export default function App() {
                 gap: 5,
               }}
             >
-              <div><strong style={{ color: '#00f5d4' }}>Move:</strong> WASD / Arrows &nbsp;|&nbsp; <strong style={{ color: '#00f5d4' }}>Sprint:</strong> Shift &nbsp;|&nbsp; <strong style={{ color: '#00f5d4' }}>Jump:</strong> Space</div>
-              <div><strong style={{ color: '#00f5d4' }}>Camera:</strong> Click & Drag (or Double-Click for Pointer Lock) &nbsp;|&nbsp; <strong style={{ color: '#00f5d4' }}>Interact:</strong> E</div>
+              <div><strong style={{ color: '#00f5d4' }}>Move/Drive:</strong> WASD / Arrows &nbsp;|&nbsp; <strong style={{ color: '#00f5d4' }}>Sprint/Nitro:</strong> Shift &nbsp;|&nbsp; <strong style={{ color: '#00f5d4' }}>Jump:</strong> Space</div>
+              <div><strong style={{ color: '#00f5d4' }}>Camera:</strong> Click & Drag (or Dbl-Click) &nbsp;|&nbsp; <strong style={{ color: '#00f5d4' }}>Interact:</strong> E &nbsp;|&nbsp; <strong style={{ color: '#00f5d4' }}>Cyber-Bike:</strong> F</div>
               <div><strong style={{ color: '#00f5d4' }}>Fast Travel:</strong> Press keys 1–9 or click any dot on the City Radar</div>
             </div>
 
