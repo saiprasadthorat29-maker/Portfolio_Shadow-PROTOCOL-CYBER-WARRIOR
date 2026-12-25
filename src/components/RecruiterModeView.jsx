@@ -132,7 +132,7 @@ export default function RecruiterModeView({
                 <Mail size={14} /> Personal: {BRANDING.personalEmail}
               </a>
               <a href={BRANDING.calendly} target="_blank" rel="noopener noreferrer" className="sp-btn sp-btn-amber">
-                <Calendar size={14} /> Calendly (30 min)
+                <Calendar size={14} /> Calendly (10 min)
               </a>
             </div>
           </div>

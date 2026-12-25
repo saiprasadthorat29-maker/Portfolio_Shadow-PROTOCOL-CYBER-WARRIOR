@@ -565,7 +565,7 @@ export default function DistrictModal({
               <Mail size={15} color="#00f5d4" /> Personal: {BRANDING.personalEmail}
             </a>
             <a href={BRANDING.calendly} target="_blank" rel="noopener noreferrer" className="sp-btn sp-btn-amber" style={{ justifyContent: 'flex-start' }}>
-              <Calendar size={15} /> Book 30-Min Calendly Call
+              <Calendar size={15} /> Book 10-Min Calendly Call
             </a>
           </div>
         </div>

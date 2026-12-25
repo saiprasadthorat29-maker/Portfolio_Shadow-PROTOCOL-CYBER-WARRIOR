@@ -16,7 +16,7 @@ export const BRANDING = {
   personalEmail: 'saiprasadthorat29@gmail.com',
   linkedin: 'https://www.linkedin.com/in/prasad-thorat-a38578372',
   github: 'https://github.com/prasadthorat25uid-arch',
-  calendly: 'https://calendly.com/prasadthorat29/30min',
+  calendly: 'https://calendly.com/prasadthorat29/10min',
   avatarUrl: '/assets/profile-avatar.jpg',
 };
 
