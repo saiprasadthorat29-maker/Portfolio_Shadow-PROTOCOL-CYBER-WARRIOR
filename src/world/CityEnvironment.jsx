@@ -4,41 +4,18 @@ import { useFrame, useLoader } from '@react-three/fiber';
 import { Environment, Sky, Stars, useAnimations, useGLTF, useTexture } from '@react-three/drei';
 import { CuboidCollider, RigidBody } from '@react-three/rapier';
 import { SkeletonUtils } from 'three-stdlib';
-import { CITY_FILLER_BUILDINGS, DISTRICTS } from '../data/districts';
+import ArchitecturalBuildings, { InstancedCityFurniture } from './ArchitecturalBuildings';
 import {
   createBillboardTexture,
   createCertLabelTexture,
   createRoadTextures,
   createSidewalkTexture,
-  createSkyscraperFacadeTextures,
 } from './textures';
-
-function RealisticTree({ position, scale = 1 }) {
-  return (
-    <group position={position} scale={scale}>
-      <mesh position={[0, 1.5, 0]} castShadow receiveShadow>
-        <cylinderGeometry args={[0.16, 0.28, 3.0, 8]} />
-        <meshStandardMaterial color="#4a3728" roughness={0.9} />
-      </mesh>
-      <mesh position={[0, 3.5, 0]} castShadow receiveShadow>
-        <dodecahedronGeometry args={[1.45, 1]} />
-        <meshStandardMaterial color="#1f4d36" roughness={0.85} />
-      </mesh>
-      <mesh position={[0.6, 4.1, 0.4]} castShadow>
-        <dodecahedronGeometry args={[1.05, 1]} />
-        <meshStandardMaterial color="#276143" roughness={0.82} />
-      </mesh>
-      <mesh position={[-0.65, 3.9, -0.35]} castShadow>
-        <dodecahedronGeometry args={[1.0, 1]} />
-        <meshStandardMaterial color="#1b4330" roughness={0.85} />
-      </mesh>
-    </group>
-  );
-}
 
 function ParkBench({ position, rotationY = 0 }) {
   return (
-    <group position={position} rotation={[0, rotationY, 0]}>
+    <RigidBody type="fixed" position={position} rotation={[0, rotationY, 0]}>
+      <CuboidCollider args={[1.0, 0.45, 0.3]} position={[0, 0.45, 0]} />
       <mesh position={[0, 0.42, 0]} castShadow receiveShadow>
         <boxGeometry args={[2.0, 0.08, 0.55]} />
         <meshStandardMaterial color="#5c4033" roughness={0.75} />
@@ -55,45 +32,15 @@ function ParkBench({ position, rotationY = 0 }) {
         <boxGeometry args={[0.08, 0.44, 0.5]} />
         <meshStandardMaterial color="#1f2937" metalness={0.75} roughness={0.35} />
       </mesh>
-    </group>
+    </RigidBody>
   );
 }
 
-function StreetLamp({ position, nightAmount }) {
-  const lampIntensity = nightAmount > 0.25 ? 1.8 : 0.15;
-  return (
-    <group position={position}>
-      <mesh position={[0, 3.2, 0]} castShadow>
-        <cylinderGeometry args={[0.08, 0.13, 6.4, 10]} />
-        <meshStandardMaterial color="#1e293b" metalness={0.82} roughness={0.28} />
-      </mesh>
-      <mesh position={[0.65, 6.25, 0]}>
-        <boxGeometry args={[1.4, 0.12, 0.18]} />
-        <meshStandardMaterial color="#1e293b" metalness={0.82} roughness={0.28} />
-      </mesh>
-      <mesh position={[1.15, 6.14, 0]}>
-        <boxGeometry args={[0.52, 0.1, 0.26]} />
-        <meshStandardMaterial
-          color="#e0f2fe"
-          emissive="#bae6fd"
-          emissiveIntensity={lampIntensity * 1.4}
-        />
-      </mesh>
-      {nightAmount > 0.35 && (
-        <mesh position={[1.15, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <circleGeometry args={[3.4, 20]} />
-          <meshBasicMaterial color="#7dd3fc" transparent opacity={0.11 * nightAmount} />
-        </mesh>
-      )}
-    </group>
-  );
-}
-
-function TrafficSignal({ position, rotationY = 0, phase }) {
-  // phase 0: NS green / EW red, 1: NS amber / EW red, 2: NS red / EW green, 3: NS red / EW amber
-  const isGreen = phase === 0;
-  const isAmber = phase === 1;
-  const isRed = phase >= 2;
+function TrafficSignal({ position, rotationY = 0, phase, ewAxis = false }) {
+  const effective = ewAxis ? (phase + 2) % 4 : phase;
+  const isGreen = effective === 0;
+  const isAmber = effective === 1;
+  const isRed = effective >= 2;
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
       <mesh position={[0, 2.8, 0]} castShadow>
@@ -111,35 +58,23 @@ function TrafficSignal({ position, rotationY = 0, phase }) {
         </mesh>
         <mesh position={[0, 0.28, 0.17]}>
           <sphereGeometry args={[0.09, 10, 10]} />
-          <meshStandardMaterial
-            color="#ef4444"
-            emissive="#ef4444"
-            emissiveIntensity={isRed ? 2.4 : 0.08}
-          />
+          <meshStandardMaterial color="#ef4444" emissive="#ef4444" emissiveIntensity={isRed ? 2.4 : 0.08} />
         </mesh>
         <mesh position={[0, 0, 0.17]}>
           <sphereGeometry args={[0.09, 10, 10]} />
-          <meshStandardMaterial
-            color="#f59e0b"
-            emissive="#f59e0b"
-            emissiveIntensity={isAmber ? 2.4 : 0.08}
-          />
+          <meshStandardMaterial color="#f59e0b" emissive="#f59e0b" emissiveIntensity={isAmber ? 2.4 : 0.08} />
         </mesh>
         <mesh position={[0, -0.28, 0.17]}>
           <sphereGeometry args={[0.09, 10, 10]} />
-          <meshStandardMaterial
-            color="#10b981"
-            emissive="#10b981"
-            emissiveIntensity={isGreen ? 2.4 : 0.08}
-          />
+          <meshStandardMaterial color="#10b981" emissive="#10b981" emissiveIntensity={isGreen ? 2.4 : 0.08} />
         </mesh>
       </group>
     </group>
   );
 }
 
-// Rigged Xbot pedestrian walking along sidewalks
-function WalkingNpc({ startPos, axis = 'z', min, max, speed = 2.0, tint = '#38bdf8' }) {
+// Stateful NPC Pedestrian (walks sidewalk segments, pauses at corners, blends walk/idle animations, yields near player)
+function StatefulPedestrian({ startPos, axis = 'z', min, max, speed = 1.75, tint = '#38bdf8', playerPosRef }) {
   const gltf = useGLTF('/models/Xbot.glb');
   const npcScene = useMemo(() => {
     const cloned = SkeletonUtils.clone(gltf.scene);
@@ -151,7 +86,7 @@ function WalkingNpc({ startPos, axis = 'z', min, max, speed = 2.0, tint = '#38bd
           if ((obj.material.name || '').toLowerCase().includes('joints')) {
             obj.material.color = new THREE.Color(tint);
             obj.material.emissive = new THREE.Color(tint);
-            obj.material.emissiveIntensity = 0.5;
+            obj.material.emissiveIntensity = 0.45;
           } else {
             obj.material.color = new THREE.Color('#1f2937');
           }
@@ -163,24 +98,59 @@ function WalkingNpc({ startPos, axis = 'z', min, max, speed = 2.0, tint = '#38bd
 
   const ref = useRef();
   const { actions } = useAnimations(gltf.animations, ref);
-  const stateRef = useRef({ pos: startPos[axis === 'z' ? 2 : 0], dir: 1 });
+  const stateRef = useRef({
+    pos: startPos[axis === 'z' ? 2 : 0],
+    dir: 1,
+    pauseTimer: 0,
+    mode: 'walk',
+  });
 
   useEffect(() => {
     const walkAction = actions?.walk || actions?.Walk;
     walkAction?.reset().play();
   }, [actions]);
 
+  const switchNpcAnim = (nextMode) => {
+    if (stateRef.current.mode === nextMode || !actions) return;
+    const prevAct = stateRef.current.mode === 'walk' ? actions.walk : actions.idle;
+    const nextAct = nextMode === 'walk' ? actions.walk : actions.idle;
+    if (nextAct) {
+      prevAct?.fadeOut(0.22);
+      nextAct.reset().fadeIn(0.22).play();
+    }
+    stateRef.current.mode = nextMode;
+  };
+
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.05);
     const st = stateRef.current;
-    st.pos += st.dir * speed * dt;
-    if (st.pos > max) {
-      st.pos = max;
-      st.dir = -1;
-    } else if (st.pos < min) {
-      st.pos = min;
-      st.dir = 1;
+
+    const curX = axis === 'z' ? startPos[0] : st.pos;
+    const curZ = axis === 'z' ? st.pos : startPos[2];
+
+    // Yield if player or player vehicle is right in front
+    const p = playerPosRef?.current;
+    const nearPlayer = p ? Math.hypot(curX - p.x, curZ - p.z) < 2.6 : false;
+
+    if (nearPlayer) {
+      switchNpcAnim('idle');
+    } else if (st.pauseTimer > 0) {
+      st.pauseTimer -= dt;
+      switchNpcAnim('idle');
+    } else {
+      switchNpcAnim('walk');
+      st.pos += st.dir * speed * dt;
+      if (st.pos >= max) {
+        st.pos = max;
+        st.dir = -1;
+        st.pauseTimer = 1.6;
+      } else if (st.pos <= min) {
+        st.pos = min;
+        st.dir = 1;
+        st.pauseTimer = 1.6;
+      }
     }
+
     if (ref.current) {
       if (axis === 'z') {
         ref.current.position.set(startPos[0], 0, st.pos);
@@ -234,6 +204,7 @@ export default function CityEnvironment({
   certificates,
   activeFloorCategory,
   timeMode,
+  playerPosRef,
   onRegisterCertMeta,
   onClearCertMeta,
   onTrafficTelemetry,
@@ -249,21 +220,21 @@ export default function CityEnvironment({
     '/textures/Carbon_Normal.png',
   ]);
 
-  useMemo(() => {
+  const brickMats = useMemo(() => {
     [brickMap, brickBump, brickRough].forEach((t) => {
       t.wrapS = THREE.RepeatWrapping;
       t.wrapT = THREE.RepeatWrapping;
       t.repeat.set(3, 3);
     });
     brickMap.colorSpace = THREE.SRGBColorSpace;
+    return { map: brickMap, bump: brickBump, rough: brickRough };
   }, [brickMap, brickBump, brickRough]);
 
   const roadV = useMemo(() => createRoadTextures(false), []);
   const roadH = useMemo(() => createRoadTextures(true), []);
   const sidewalkTex = useMemo(() => createSidewalkTexture(), []);
 
-  // Day/Night & Traffic Signal refs
-  const timeRef = useRef(15.5); // Start in crisp late-afternoon golden daylight
+  const timeRef = useRef(15.5);
   const sunLightRef = useRef();
   const hemiLightRef = useRef();
   const fogRef = useRef();
@@ -272,7 +243,6 @@ export default function CityEnvironment({
   const [signalPhase, setSignalPhase] = React.useState(0);
   const signalTimerRef = useRef(0);
 
-  // Build normalized parked & moving CarConcept clones
   const makeCarClone = useMemo(() => {
     return (paintHex) => {
       const cloned = SkeletonUtils.clone(carGltf.scene);
@@ -324,23 +294,6 @@ export default function CityEnvironment({
     [makeCarClone]
   );
 
-  // District + Filler Building facade materials
-  const buildingVisuals = useMemo(() => {
-    return DISTRICTS.map((d) => {
-      const facade = createSkyscraperFacadeTextures(d.color, d.style === 'brick-university' ? 'apartment' : 'glass');
-      const sign = createBillboardTexture(d.name.toUpperCase(), d.subtitle, d.color);
-      return { district: d, facade, sign };
-    });
-  }, []);
-
-  const fillerVisuals = useMemo(() => {
-    return CITY_FILLER_BUILDINGS.map((b, i) => {
-      const accent = i % 2 === 0 ? '#38bdf8' : '#fbbf24';
-      const facade = createSkyscraperFacadeTextures(accent, b.style === 'apartment' ? 'apartment' : 'glass');
-      return { ...b, facade };
-    });
-  }, []);
-
   const billboards = useMemo(
     () => [
       {
@@ -362,7 +315,6 @@ export default function CityEnvironment({
     []
   );
 
-  // Register Certification Hall frames when floor changes
   const floorCerts = useMemo(
     () => certificates.filter((c) => c.category === activeFloorCategory),
     [certificates, activeFloorCategory]
@@ -375,12 +327,11 @@ export default function CityEnvironment({
   useFrame((state, rawDt) => {
     const dt = Math.min(rawDt, 0.05);
 
-    // Day / Night cycle progression
     if (timeMode === 'day') timeRef.current = 13.5;
     else if (timeMode === 'sunset') timeRef.current = 17.8;
     else if (timeMode === 'night') timeRef.current = 22.5;
     else {
-      timeRef.current = (timeRef.current + dt * 0.18) % 24; // ~2.2 min full day/night cycle
+      timeRef.current = (timeRef.current + dt * 0.18) % 24;
     }
 
     const hr = timeRef.current;
@@ -397,11 +348,11 @@ export default function CityEnvironment({
 
     if (sunLightRef.current) {
       sunLightRef.current.position.copy(skyPosRef.current);
-      sunLightRef.current.intensity = THREE.MathUtils.lerp(2.2, 0.25, nightAmt);
+      sunLightRef.current.intensity = THREE.MathUtils.lerp(2.2, 0.28, nightAmt);
       sunLightRef.current.color.setHex(sunElev < 0.28 && sunElev > -0.1 ? 0xfdba74 : 0xf8fafc);
     }
     if (hemiLightRef.current) {
-      hemiLightRef.current.intensity = THREE.MathUtils.lerp(0.85, 0.35, nightAmt);
+      hemiLightRef.current.intensity = THREE.MathUtils.lerp(0.85, 0.36, nightAmt);
     }
     if (fogRef.current) {
       const dayCol = new THREE.Color('#9ab8d3');
@@ -415,15 +366,15 @@ export default function CityEnvironment({
       state.scene.background = targetFog;
     }
 
-    // Traffic Signal cycling
     signalTimerRef.current += dt;
     if (signalTimerRef.current > 6) {
       signalTimerRef.current = 0;
       setSignalPhase((p) => (p + 1) % 4);
     }
 
-    // Move City Traffic Vehicles (stop near central intersection on red!)
+    // Smart obstacle-aware Traffic AI (obeys red lights AND brakes if player/vehicle is ahead in lane)
     const radarTraffic = [];
+    const pNow = playerPosRef?.current;
     trafficConfigs.forEach((tc, idx) => {
       const group = trafficCarsRef.current[idx];
       if (!group) return;
@@ -431,7 +382,21 @@ export default function CityEnvironment({
         (tc.axis === 'z' && signalPhase >= 2) || (tc.axis === 'x' && signalPhase < 2);
       const nearStopLine = Math.abs(tc.pos) > 8 && Math.abs(tc.pos) < 15;
       const movingIntoCenter = tc.pos * tc.dir < 0;
-      const speedNow = redForAxis && nearStopLine && movingIntoCenter ? 0 : tc.speed;
+
+      // Check player / player vehicle obstacle directly ahead within 8m
+      let playerBlocking = false;
+      if (pNow) {
+        if (tc.axis === 'z') {
+          const dz = (pNow.z - tc.pos) * tc.dir;
+          if (dz > 0 && dz < 8.5 && Math.abs(pNow.x - tc.lane) < 2.3) playerBlocking = true;
+        } else {
+          const dx = (pNow.x - tc.pos) * tc.dir;
+          if (dx > 0 && dx < 8.5 && Math.abs(pNow.z - tc.lane) < 2.3) playerBlocking = true;
+        }
+      }
+
+      const speedNow =
+        playerBlocking || (redForAxis && nearStopLine && movingIntoCenter) ? 0 : tc.speed;
 
       tc.pos += tc.dir * speedNow * dt;
       if (tc.pos > tc.max) tc.pos = tc.min;
@@ -482,7 +447,7 @@ export default function CityEnvironment({
         shadow-bias={-0.0004}
       />
 
-      {/* Continuous Ground Physics Slab + Concrete Sidewalk Deck */}
+      {/* Continuous Ground Physics Slab + Sidewalk Deck */}
       <RigidBody type="fixed" friction={1}>
         <CuboidCollider args={[140, 0.5, 140]} position={[0, -0.5, 0]} />
         <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
@@ -491,7 +456,7 @@ export default function CityEnvironment({
         </mesh>
       </RigidBody>
 
-      {/* Asphalt Road Grid (N-S & E-W Boulevards + Outer Perimeter Ring) */}
+      {/* Wet-Reflective Asphalt Road Grid */}
       {[
         { pos: [0, 0.02, 0], size: [14, 210], tex: roadV },
         { pos: [-45, 0.02, 0], size: [12, 200], tex: roadV },
@@ -504,23 +469,29 @@ export default function CityEnvironment({
       ].map((r, i) => (
         <mesh key={i} position={r.pos} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
           <planeGeometry args={r.size} />
-          <meshStandardMaterial
+          <meshPhysicalMaterial
             map={r.tex.map}
             roughnessMap={r.tex.roughnessMap}
-            roughness={0.62}
-            metalness={0.18}
+            roughness={0.52}
+            metalness={0.22}
+            clearcoat={nightAmountState > 0.4 ? 0.35 : 0.1}
+            clearcoatRoughness={0.3}
           />
         </mesh>
       ))}
 
-      {/* Intersection Zebra Crosswalks */}
+      {/* Zebra Crosswalks */}
       {[
         [0, 8], [0, -8], [8, 0], [-8, 0],
         [0, -38], [0, 38], [-38, 0], [38, 0],
       ].map(([cx, cz], idx) => (
         <group key={idx} position={[cx, 0.032, cz]}>
           {[-4, -2, 0, 2, 4].map((stripe) => (
-            <mesh key={stripe} position={[Math.abs(cx) > Math.abs(cz) ? 0 : stripe, 0, Math.abs(cx) > Math.abs(cz) ? stripe : 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <mesh
+              key={stripe}
+              position={[Math.abs(cx) > Math.abs(cz) ? 0 : stripe, 0, Math.abs(cx) > Math.abs(cz) ? stripe : 0]}
+              rotation={[-Math.PI / 2, 0, 0]}
+            >
               <planeGeometry args={[Math.abs(cx) > Math.abs(cz) ? 3.2 : 0.75, Math.abs(cx) > Math.abs(cz) ? 0.75 : 3.2]} />
               <meshStandardMaterial color="#e2e8f0" roughness={0.7} />
             </mesh>
@@ -528,13 +499,14 @@ export default function CityEnvironment({
         </group>
       ))}
 
-      {/* Working Traffic Signals */}
+      {/* Synchronized Traffic Signals */}
       <TrafficSignal position={[-8, 0, -8]} rotationY={0} phase={signalPhase} />
       <TrafficSignal position={[8, 0, 8]} rotationY={Math.PI} phase={signalPhase} />
+      <TrafficSignal position={[-38, 0, -8]} rotationY={Math.PI / 2} phase={signalPhase} ewAxis />
+      <TrafficSignal position={[38, 0, 8]} rotationY={-Math.PI / 2} phase={signalPhase} ewAxis />
 
-      {/* Central Cyber Park & Monument (SHADOW PROTOCOL Hub) */}
+      {/* Central Cyber Park & Multi-Tiered Landmark Monument */}
       <group position={[0, 0, 0]}>
-        {/* Landscaped Grass Strips flanking Central Plaza */}
         <mesh position={[-13, 0.04, 12]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
           <planeGeometry args={[8, 12]} />
           <meshStandardMaterial color="#1f4e37" roughness={0.92} />
@@ -543,44 +515,34 @@ export default function CityEnvironment({
           <planeGeometry args={[8, 12]} />
           <meshStandardMaterial color="#1f4e37" roughness={0.92} />
         </mesh>
-        {/* Central Obelisk Monument */}
         <RigidBody type="fixed">
+          <CuboidCollider args={[2.6, 1.5, 2.6]} position={[0, 1.5, -10]} />
           <group position={[0, 0, -10]}>
-            <mesh position={[0, 0.4, 0]} castShadow receiveShadow>
-              <cylinderGeometry args={[3.2, 3.6, 0.8, 8]} />
-              <meshStandardMaterial color="#1e293b" metalness={0.5} roughness={0.4} />
+            <mesh position={[0, 0.35, 0]} castShadow receiveShadow>
+              <cylinderGeometry args={[3.4, 3.8, 0.7, 12]} />
+              <meshStandardMaterial color="#1e293b" metalness={0.55} roughness={0.38} />
+            </mesh>
+            <mesh position={[0, 0.76, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+              <circleGeometry args={[2.7, 24]} />
+              <meshPhysicalMaterial color="#0284c7" roughness={0.12} metalness={0.2} clearcoat={0.9} />
             </mesh>
             <mesh position={[0, 3.8, 0]} castShadow>
               <cylinderGeometry args={[0.35, 0.9, 6.2, 6]} />
               <meshStandardMaterial map={carbonMap} normalMap={carbonNorm} color="#0f172a" metalness={0.7} roughness={0.25} />
             </mesh>
-            <mesh position={[0, 7.2, 0]}>
-              <octahedronGeometry args={[0.65, 0]} />
-              <meshStandardMaterial color="#00f5d4" emissive="#00f5d4" emissiveIntensity={1.8} />
+            <mesh position={[0, 7.3, 0]}>
+              <octahedronGeometry args={[0.68, 0]} />
+              <meshStandardMaterial color="#00f5d4" emissive="#00f5d4" emissiveIntensity={1.9} />
             </mesh>
           </group>
         </RigidBody>
       </group>
 
-      {/* Park Trees, Benches & Streetlights */}
-      {[
-        [-15, 0, 15], [-15, 0, 9], [15, 0, 15], [15, 0, 9],
-        [-36, 0, -12], [36, 0, -12], [-36, 0, 12], [36, 0, 12],
-        [-16, 0, -56], [16, 0, -56],
-      ].map((pos, idx) => (
-        <RealisticTree key={idx} position={pos} scale={0.9 + (idx % 3) * 0.16} />
-      ))}
-
+      {/* Park Benches (with Rapier colliders) + Instanced City Furniture */}
       <ParkBench position={[-10.5, 0, 14]} rotationY={Math.PI / 2} />
       <ParkBench position={[10.5, 0, 14]} rotationY={-Math.PI / 2} />
       <ParkBench position={[-10.5, 0, 10]} rotationY={Math.PI / 2} />
-
-      {[
-        [-8, 0, -24], [8, 0, -24], [-8, 0, 24], [8, 0, 24],
-        [-38, 0, -22], [38, 0, -22], [-38, 0, 22], [38, 0, 22],
-      ].map((pos, idx) => (
-        <StreetLamp key={idx} position={pos} nightAmount={nightAmountState} />
-      ))}
+      <InstancedCityFurniture nightAmount={nightAmountState} />
 
       {/* Integrated Roadside Neon Cybersecurity Billboards */}
       {billboards.map((bb, idx) => (
@@ -600,114 +562,10 @@ export default function CityEnvironment({
         </group>
       ))}
 
-      {/* 8 Official Portfolio Buildings (Realistic Exterior + Walkable Glass Lobby + Signage) */}
-      {buildingVisuals.map(({ district: d, facade, sign }) => {
-        const [bx, , bz] = d.position;
-        const [w, h, depth] = d.size;
-        const isBrick = d.style === 'brick-university' || d.style === 'museum-rotunda';
-        const windowGlow = THREE.MathUtils.lerp(0.18, 1.0, nightAmountState);
+      {/* 8 Walkable-Interior Portfolio Buildings & LOD Urban Skyline */}
+      <ArchitecturalBuildings brickMats={brickMats} nightAmount={nightAmountState} />
 
-        return (
-          <group key={d.id}>
-            <RigidBody type="fixed">
-              <CuboidCollider args={[w / 2, h / 2, depth / 2]} position={[bx, h / 2, bz]} />
-              <group position={[bx, 0, bz]}>
-                {/* Concrete Stone Base Plinth */}
-                <mesh position={[0, 0.4, 0]} castShadow receiveShadow userData={{ camCollider: true }}>
-                  <boxGeometry args={[w + 1.4, 0.8, depth + 1.4]} />
-                  <meshStandardMaterial color="#1f2937" roughness={0.75} metalness={0.2} />
-                </mesh>
-
-                {/* Main Architectural Tower */}
-                <mesh position={[0, h / 2 + 0.8, 0]} castShadow receiveShadow userData={{ camCollider: true }}>
-                  <boxGeometry args={[w, h, depth]} />
-                  {isBrick ? (
-                    <meshStandardMaterial
-                      map={brickMap}
-                      bumpMap={brickBump}
-                      bumpScale={0.05}
-                      roughnessMap={brickRough}
-                      color="#9ca3af"
-                    />
-                  ) : (
-                    <meshStandardMaterial
-                      map={facade.map}
-                      emissiveMap={facade.emissiveMap}
-                      emissive="#ffffff"
-                      emissiveIntensity={windowGlow}
-                      metalness={0.62}
-                      roughness={0.26}
-                    />
-                  )}
-                </mesh>
-
-                {/* Ground-Floor Glass Lobby Curtain Wall */}
-                <mesh position={[0, 2.5, 0]} userData={{ camCollider: true }}>
-                  <boxGeometry args={[w + 0.35, 3.6, depth + 0.35]} />
-                  <meshStandardMaterial
-                    color="#0f253a"
-                    emissive={d.color}
-                    emissiveIntensity={0.28 + nightAmountState * 0.3}
-                    metalness={0.85}
-                    roughness={0.12}
-                  />
-                </mesh>
-
-                {/* Rooftop Crown & HVAC / Antenna */}
-                <mesh position={[0, h + 2.1, 0]} castShadow>
-                  <boxGeometry args={[w * 0.64, 2.6, depth * 0.64]} />
-                  <meshStandardMaterial color="#111827" metalness={0.7} roughness={0.3} />
-                </mesh>
-                <mesh position={[w * 0.15, h + 5.2, 0]}>
-                  <cylinderGeometry args={[0.08, 0.22, 4.2, 8]} />
-                  <meshStandardMaterial color={d.color} emissive={d.color} emissiveIntensity={1.4} />
-                </mesh>
-              </group>
-            </RigidBody>
-
-            {/* Visible Exterior Signage facing Entrance */}
-            <mesh
-              position={[bx, 6.2, bz + (d.doorYaw === 0 ? depth / 2 + 0.45 : d.doorYaw === Math.PI ? -depth / 2 - 0.45 : 0)]}
-              rotation={[0, d.doorYaw, 0]}
-            >
-              <planeGeometry args={[Math.min(w - 1, 13), 3.2]} />
-              <meshBasicMaterial map={sign} />
-            </mesh>
-            {(d.doorYaw === Math.PI / 2 || d.doorYaw === -Math.PI / 2) && (
-              <mesh
-                position={[bx + (d.doorYaw > 0 ? w / 2 + 0.45 : -w / 2 - 0.45), 6.2, bz]}
-                rotation={[0, d.doorYaw, 0]}
-              >
-                <planeGeometry args={[Math.min(depth - 1, 13), 3.2]} />
-                <meshBasicMaterial map={sign} />
-              </mesh>
-            )}
-
-            {/* Walkable Glass Vestibule / Entrance Portal Beacon */}
-            <group position={d.portal} rotation={[0, d.doorYaw, 0]}>
-              <mesh position={[0, 0.04, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-                <ringGeometry args={[1.5, 2.0, 32]} />
-                <meshStandardMaterial color={d.color} emissive={d.color} emissiveIntensity={1.8} side={THREE.DoubleSide} />
-              </mesh>
-              {/* Glass Entrance Frame */}
-              <mesh position={[-2.1, 2.0, 0]}>
-                <boxGeometry args={[0.16, 4.0, 0.35]} />
-                <meshStandardMaterial color="#1e293b" metalness={0.85} roughness={0.2} />
-              </mesh>
-              <mesh position={[2.1, 2.0, 0]}>
-                <boxGeometry args={[0.16, 4.0, 0.35]} />
-                <meshStandardMaterial color="#1e293b" metalness={0.85} roughness={0.2} />
-              </mesh>
-              <mesh position={[0, 4.0, 0]}>
-                <boxGeometry args={[4.4, 0.25, 0.5]} />
-                <meshStandardMaterial color={d.color} emissive={d.color} emissiveIntensity={1.1} />
-              </mesh>
-            </group>
-          </group>
-        );
-      })}
-
-      {/* Certification Hall Forecourt: Real Holographic Certificate Gallery */}
+      {/* Certification Hall Forecourt & Interior Holographic Gallery */}
       <Suspense fallback={null}>
         <group>
           {floorCerts.slice(0, 12).map((cert, idx) => {
@@ -730,24 +588,6 @@ export default function CityEnvironment({
         </group>
       </Suspense>
 
-      {/* Background Urban Offices, Apartments & Shops */}
-      {fillerVisuals.map((b, idx) => (
-        <RigidBody key={idx} type="fixed">
-          <CuboidCollider args={[b.size[0] / 2, b.size[1] / 2, b.size[2] / 2]} position={[b.pos[0], b.size[1] / 2, b.pos[2]]} />
-          <mesh position={[b.pos[0], b.size[1] / 2, b.pos[2]]} castShadow receiveShadow userData={{ camCollider: true }}>
-            <boxGeometry args={b.size} />
-            <meshStandardMaterial
-              map={b.facade.map}
-              emissiveMap={b.facade.emissiveMap}
-              emissive="#ffffff"
-              emissiveIntensity={THREE.MathUtils.lerp(0.15, 0.95, nightAmountState)}
-              metalness={0.5}
-              roughness={0.35}
-            />
-          </mesh>
-        </RigidBody>
-      ))}
-
       {/* Realistic Parked City Cars */}
       {parkedCars.map((pc, idx) => (
         <RigidBody key={idx} type="fixed" position={pc.pos} rotation={[0, pc.yaw, 0]}>
@@ -768,13 +608,13 @@ export default function CityEnvironment({
         </group>
       ))}
 
-      {/* Rigged Walking Pedestrian NPCs (Xbot.glb) */}
-      <WalkingNpc startPos={[-18, 0, -28]} axis="z" min={-34} max={-4} speed={1.7} tint="#00f5d4" />
-      <WalkingNpc startPos={[18, 0, -22]} axis="z" min={-34} max={-4} speed={1.9} tint="#38bdf8" />
-      <WalkingNpc startPos={[-38, 0, 18]} axis="z" min={-30} max={36} speed={1.6} tint="#a855f7" />
-      <WalkingNpc startPos={[38, 0, -10]} axis="z" min={-34} max={34} speed={2.1} tint="#f59e0b" />
-      <WalkingNpc startPos={[-12, 0, 56]} axis="x" min={-36} max={36} speed={1.8} tint="#f43f5e" />
-      <WalkingNpc startPos={[12, 0, -56]} axis="x" min={-36} max={36} speed={1.65} tint="#10b981" />
+      {/* Stateful Walking Pedestrian NPCs */}
+      <StatefulPedestrian startPos={[-18, 0, -28]} axis="z" min={-34} max={-4} speed={1.7} tint="#00f5d4" playerPosRef={playerPosRef} />
+      <StatefulPedestrian startPos={[18, 0, -22]} axis="z" min={-34} max={-4} speed={1.9} tint="#38bdf8" playerPosRef={playerPosRef} />
+      <StatefulPedestrian startPos={[-38, 0, 18]} axis="z" min={-30} max={36} speed={1.6} tint="#a855f7" playerPosRef={playerPosRef} />
+      <StatefulPedestrian startPos={[38, 0, -10]} axis="z" min={-34} max={34} speed={2.1} tint="#f59e0b" playerPosRef={playerPosRef} />
+      <StatefulPedestrian startPos={[-12, 0, 56]} axis="x" min={-36} max={36} speed={1.8} tint="#f43f5e" playerPosRef={playerPosRef} />
+      <StatefulPedestrian startPos={[12, 0, -56]} axis="x" min={-36} max={36} speed={1.65} tint="#10b981" playerPosRef={playerPosRef} />
     </>
   );
 }

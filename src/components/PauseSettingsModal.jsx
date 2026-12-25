@@ -1,5 +1,17 @@
 import React from 'react';
-import { Gamepad2, Monitor, Play, Sliders, Sun, UserCheck, X } from 'lucide-react';
+import {
+  Activity,
+  Gamepad2,
+  Monitor,
+  Play,
+  RotateCcw,
+  Sliders,
+  Sun,
+  UserCheck,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
 
 export default function PauseSettingsModal({
   open,
@@ -11,6 +23,11 @@ export default function PauseSettingsModal({
   onChangeSensitivity,
   showTouchControls,
   onToggleTouchControls,
+  audioMuted,
+  onToggleAudio,
+  showPerf,
+  onTogglePerf,
+  onResetProgress,
   onEnterRecruiterMode,
   onResume,
 }) {
@@ -100,18 +117,41 @@ export default function PauseSettingsModal({
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
               <span style={{ fontSize: 13.5, color: '#cbd5e1', display: 'flex', alignItems: 'center', gap: 7 }}>
-                <Gamepad2 size={15} color="#00f5d4" /> Mobile Touch Joystick & Controls
+                <Gamepad2 size={15} color="#00f5d4" /> Mobile Touch Joystick &amp; Controls
               </span>
               <button className={`sp-btn ${showTouchControls ? 'sp-btn-primary' : ''}`} onClick={onToggleTouchControls}>
                 {showTouchControls ? 'Enabled' : 'Disabled'}
               </button>
             </div>
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+              <span style={{ fontSize: 13.5, color: '#cbd5e1', display: 'flex', alignItems: 'center', gap: 7 }}>
+                {audioMuted ? <VolumeX size={15} color="#f59e0b" /> : <Volume2 size={15} color="#00f5d4" />} Environmental Audio
+              </span>
+              <button className={`sp-btn ${!audioMuted ? 'sp-btn-primary' : ''}`} onClick={onToggleAudio}>
+                {audioMuted ? 'Muted' : 'Enabled'}
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+              <span style={{ fontSize: 13.5, color: '#cbd5e1', display: 'flex', alignItems: 'center', gap: 7 }}>
+                <Activity size={15} color="#00f5d4" /> Live FPS &amp; Frame-Time Profiler
+              </span>
+              <button className={`sp-btn ${showPerf ? 'sp-btn-primary' : ''}`} onClick={onTogglePerf}>
+                {showPerf ? 'Shown' : 'Hidden'}
+              </button>
+            </div>
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-            <button className="sp-btn" onClick={onEnterRecruiterMode}>
-              <UserCheck size={14} /> Switch to Recruiter Summary Mode
-            </button>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button className="sp-btn" onClick={onEnterRecruiterMode}>
+                <UserCheck size={14} /> Recruiter Summary Mode
+              </button>
+              <button className="sp-btn" onClick={onResetProgress} title="Clear saved missions & player checkpoint">
+                <RotateCcw size={14} /> Reset Progress
+              </button>
+            </div>
             <button className="sp-btn sp-btn-primary" onClick={onResume}>
               <X size={14} /> Return to SHADOW PROTOCOL
             </button>

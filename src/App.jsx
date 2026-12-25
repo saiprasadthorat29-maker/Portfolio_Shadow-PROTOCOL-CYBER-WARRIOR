@@ -5,6 +5,7 @@ import assetAudit from './data/assetAudit.json';
 import { BRANDING, CERTIFICATION_CATEGORIES, MISSIONS } from './data/portfolioData';
 import { DISTRICTS } from './data/districts';
 import OpenWorldCanvas from './world/OpenWorldCanvas';
+import { shadowAudio } from './world/audioEngine';
 import GameHud from './components/GameHud';
 import DistrictModal from './components/DistrictModal';
 import CertificateViewerModal from './components/CertificateViewerModal';
@@ -13,6 +14,16 @@ import PauseSettingsModal from './components/PauseSettingsModal';
 import RecruiterModeView from './components/RecruiterModeView';
 
 const CAT_STORAGE_KEY = 'shadow_protocol_category_overrides_v1';
+const SAVE_STORAGE_KEY = 'shadow_protocol_save_v1';
+
+function readSavedState() {
+  try {
+    const raw = localStorage.getItem(SAVE_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
 
 export default function App() {
   const [mode, setMode] = useState('world'); // 'world' | 'recruiter'
@@ -31,22 +42,44 @@ export default function App() {
   const [showMap, setShowMap] = useState(false);
   const [showPause, setShowPause] = useState(false);
 
-  // World Settings
-  const [timeMode, setTimeMode] = useState('cycle');
-  const [graphicsQuality, setGraphicsQuality] = useState('high');
-  const [cameraSensitivity, setCameraSensitivity] = useState(1.0);
+  const savedInitial = useMemo(() => readSavedState(), []);
+
+  // World Settings (persisted)
+  const [timeMode, setTimeMode] = useState(() => savedInitial.timeMode || 'cycle');
+  const [graphicsQuality, setGraphicsQuality] = useState(() => savedInitial.graphicsQuality || 'high');
+  const [cameraSensitivity, setCameraSensitivity] = useState(() =>
+    typeof savedInitial.cameraSensitivity === 'number' ? savedInitial.cameraSensitivity : 1.0
+  );
+  const [audioMuted, setAudioMuted] = useState(() => Boolean(savedInitial.audioMuted));
+  const [showPerf, setShowPerf] = useState(() => Boolean(savedInitial.showPerf));
+  const [perfStats, setPerfStats] = useState(null);
   const [showTouchControls, setShowTouchControls] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < 860 : false
   );
 
-  // Mission Tracking
-  const [completedMissions, setCompletedMissions] = useState([]);
+  // Mission Tracking & Saved Spawn Position
+  const [completedMissions, setCompletedMissions] = useState(() =>
+    Array.isArray(savedInitial.completedMissions) ? savedInitial.completedMissions : []
+  );
   const [missionToast, setMissionToast] = useState(null);
+  const [initialPlayerPos, setInitialPlayerPos] = useState(() =>
+    Array.isArray(savedInitial.playerLastPos) && savedInitial.playerLastPos.length === 3
+      ? savedInitial.playerLastPos
+      : [0, 1.5, 8]
+  );
 
   const [teleportRequest, setTeleportRequest] = useState(null);
-  const [telemetry, setTelemetry] = useState({ x: 0, z: 8, yaw: 0, nearby: null, currentZone: 'Central Cyber Park' });
+  const [telemetry, setTelemetry] = useState({
+    x: initialPlayerPos[0],
+    z: initialPlayerPos[2],
+    yaw: 0,
+    stamina: 100,
+    nearby: null,
+    currentZone: 'Central Cyber Park',
+  });
   const [trafficTelemetry, setTrafficTelemetry] = useState([]);
   const [clockState, setClockState] = useState({ hour: 15.5, nightAmount: 0.15 });
+  const lastSavedPosRef = useRef({ x: initialPlayerPos[0], z: initialPlayerPos[2], ts: 0 });
 
   const mobileInputRef = useRef({
     joyX: 0,
@@ -70,10 +103,84 @@ export default function App() {
     if (!mission) return;
     setCompletedMissions((prev) => {
       if (prev.includes(mission.id)) return prev;
+      shadowAudio.playChime('mission');
       setMissionToast(mission);
       setTimeout(() => setMissionToast(null), 4200);
       return [...prev, mission.id];
     });
+  }, []);
+
+  // Sync audio mute state
+  useEffect(() => {
+    shadowAudio.setMuted(audioMuted);
+  }, [audioMuted]);
+
+  // Persist game settings & mission progress to localStorage
+  useEffect(() => {
+    try {
+      const prev = readSavedState();
+      localStorage.setItem(
+        SAVE_STORAGE_KEY,
+        JSON.stringify({
+          ...prev,
+          completedMissions,
+          timeMode,
+          graphicsQuality,
+          cameraSensitivity,
+          audioMuted,
+          showPerf,
+        })
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [completedMissions, timeMode, graphicsQuality, cameraSensitivity, audioMuted, showPerf]);
+
+  // Throttled persistence of player world position
+  useEffect(() => {
+    if (showIntro || mode !== 'world') return;
+    const now = Date.now();
+    const dx = Math.abs((telemetry.x || 0) - lastSavedPosRef.current.x);
+    const dz = Math.abs((telemetry.z || 0) - lastSavedPosRef.current.z);
+    if ((dx > 1.5 || dz > 1.5) && now - lastSavedPosRef.current.ts > 2000) {
+      lastSavedPosRef.current = { x: telemetry.x || 0, z: telemetry.z || 0, ts: now };
+      try {
+        const prev = readSavedState();
+        localStorage.setItem(
+          SAVE_STORAGE_KEY,
+          JSON.stringify({
+            ...prev,
+            playerLastPos: [Number((telemetry.x || 0).toFixed(2)), 1.5, Number((telemetry.z || 0).toFixed(2))],
+          })
+        );
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }, [telemetry.x, telemetry.z, showIntro, mode]);
+
+  const handleToggleAudio = useCallback(() => {
+    shadowAudio.init();
+    shadowAudio.resume();
+    setAudioMuted((prev) => !prev);
+  }, []);
+
+  const handleResetProgress = useCallback(() => {
+    try {
+      localStorage.removeItem(SAVE_STORAGE_KEY);
+      localStorage.removeItem(CAT_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+    setCompletedMissions([]);
+    setCategoryOverrides({});
+    setInitialPlayerPos([0, 1.5, 8]);
+    setTimeMode('cycle');
+    setGraphicsQuality('high');
+    setCameraSensitivity(1.0);
+    setAudioMuted(false);
+    setShowPerf(false);
+    setShowPause(false);
   }, []);
 
   const handleChangeCategory = useCallback((certId, newCat) => {
@@ -178,11 +285,13 @@ export default function App() {
             timeMode={timeMode}
             graphicsQuality={graphicsQuality}
             cameraSensitivity={cameraSensitivity}
+            initialPlayerPos={initialPlayerPos}
             teleportRequest={teleportRequest}
             onTeleportHandled={() => setTeleportRequest(null)}
             onTelemetry={setTelemetry}
             onTrafficTelemetry={setTrafficTelemetry}
             onClockTick={setClockState}
+            onPerfSample={setPerfStats}
             onOpenDistrict={handleOpenDistrict}
             onOpenCert={handleOpenCert}
             onLoadingProgress={setLoadState}
@@ -195,6 +304,10 @@ export default function App() {
             clockState={clockState}
             completedMissions={completedMissions}
             missionToast={missionToast}
+            perfStats={perfStats}
+            showPerf={showPerf}
+            audioMuted={audioMuted}
+            onToggleAudio={handleToggleAudio}
             onOpenMap={() => setShowMap(true)}
             onOpenPause={() => setShowPause(true)}
             onTeleport={handleTeleport}
@@ -260,6 +373,11 @@ export default function App() {
         onChangeSensitivity={setCameraSensitivity}
         showTouchControls={showTouchControls}
         onToggleTouchControls={() => setShowTouchControls((v) => !v)}
+        audioMuted={audioMuted}
+        onToggleAudio={handleToggleAudio}
+        showPerf={showPerf}
+        onTogglePerf={() => setShowPerf((v) => !v)}
+        onResetProgress={handleResetProgress}
         onEnterRecruiterMode={() => {
           setShowPause(false);
           setMode('recruiter');
@@ -321,7 +439,11 @@ export default function App() {
               <button
                 className="sp-btn sp-btn-primary"
                 style={{ padding: '12px 22px', fontSize: 13 }}
-                onClick={() => setShowIntro(false)}
+                onClick={() => {
+                  shadowAudio.init();
+                  shadowAudio.resume();
+                  setShowIntro(false);
+                }}
               >
                 <Gamepad2 size={16} /> {readyToEnter ? 'Enter SHADOW PROTOCOL' : 'Enter World (Streaming Assets)'}
               </button>

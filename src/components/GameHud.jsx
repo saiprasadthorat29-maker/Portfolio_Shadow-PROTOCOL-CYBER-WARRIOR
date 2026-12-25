@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import {
+  Activity,
   Car,
   CheckCircle2,
   Compass,
@@ -9,6 +10,8 @@ import {
   Shield,
   Sun,
   Trophy,
+  Volume2,
+  VolumeX,
   Zap,
 } from 'lucide-react';
 import { BRANDING, MISSIONS } from '../data/portfolioData';
@@ -20,6 +23,10 @@ export default function GameHud({
   clockState,
   completedMissions,
   missionToast,
+  perfStats,
+  showPerf,
+  audioMuted,
+  onToggleAudio,
   onOpenMap,
   onOpenPause,
   onTeleport,
@@ -90,6 +97,8 @@ export default function GameHud({
   const pz = mapCoord(telemetry.z || 0);
   const headingDeg = (-(telemetry.yaw || 0) * 180) / Math.PI;
   const nearby = telemetry.nearby;
+  const missionPct = Math.round(((completedMissions?.length ?? 0) / MISSIONS.length) * 100);
+  const staminaPct = Math.max(0, Math.min(100, Math.round(telemetry.stamina ?? 100)));
 
   return (
     <div className="sp-hud">
@@ -115,18 +124,35 @@ export default function GameHud({
               <div style={{ fontSize: 12.5, fontWeight: 700, color: '#eef6ff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {BRANDING.playerName}
               </div>
-              {/* Decorative Health & Cyber Energy Bars */}
+              {/* Mission Sync & Live Cyber Stamina Bars */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginTop: 5 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 4 }} title={`Mission Progress: ${missionPct}%`}>
                   <Shield size={10} color="#10b981" />
                   <div style={{ flex: 1, height: 4, borderRadius: 99, background: 'rgba(255,255,255,0.12)' }}>
-                    <div style={{ width: '92%', height: '100%', borderRadius: 99, background: '#10b981' }} />
+                    <div
+                      style={{
+                        width: `${Math.max(8, missionPct)}%`,
+                        height: '100%',
+                        borderRadius: 99,
+                        background: '#10b981',
+                        transition: 'width 200ms ease',
+                      }}
+                    />
                   </div>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <Zap size={10} color="#38bdf8" />
+                <div style={{ display: 'flex', alignItems: 'center', gap: 4 }} title={`Cyber Stamina: ${staminaPct}%`}>
+                  <Zap size={10} color={staminaPct < 25 ? '#f59e0b' : '#38bdf8'} />
                   <div style={{ flex: 1, height: 4, borderRadius: 99, background: 'rgba(255,255,255,0.12)' }}>
-                    <div style={{ width: '86%', height: '100%', borderRadius: 99, background: '#38bdf8' }} />
+                    <div
+                      data-testid="hud-stamina-fill"
+                      style={{
+                        width: `${staminaPct}%`,
+                        height: '100%',
+                        borderRadius: 99,
+                        background: staminaPct < 25 ? '#f59e0b' : '#38bdf8',
+                        transition: 'width 100ms linear',
+                      }}
+                    />
                   </div>
                 </div>
               </div>
@@ -185,10 +211,28 @@ export default function GameHud({
 
         {/* Top-Right: Clock + Minimap + Map & Pause Buttons */}
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8 }}>
-          <div style={{ display: 'flex', gap: 7 }}>
+          <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            {showPerf && perfStats && (
+              <div
+                className="sp-glass sp-hide-mobile"
+                data-testid="hud-perf-badge"
+                style={{ padding: '6px 10px', borderRadius: 8, display: 'flex', alignItems: 'center', gap: 6, fontFamily: 'var(--font-mono)', fontSize: 11, color: perfStats.fps >= 45 ? '#00f5d4' : '#f59e0b' }}
+              >
+                <Activity size={13} /> {perfStats.fps} FPS ({perfStats.ms}ms)
+              </div>
+            )}
             <div className="sp-glass sp-hide-mobile" style={{ padding: '6px 10px', borderRadius: 8, display: 'flex', alignItems: 'center', gap: 6, fontFamily: 'var(--font-mono)', fontSize: 11 }}>
               <Sun size={13} color="#fbbf24" /> {formatHour(clockState?.hour ?? 15.5)}
             </div>
+            <button
+              className="sp-btn sp-interactive"
+              style={{ padding: '7px 10px' }}
+              onClick={onToggleAudio}
+              title={audioMuted ? 'Unmute Environmental Audio' : 'Mute Environmental Audio'}
+              aria-label={audioMuted ? 'Unmute Environmental Audio' : 'Mute Environmental Audio'}
+            >
+              {audioMuted ? <VolumeX size={14} color="#f59e0b" /> : <Volume2 size={14} color="#00f5d4" />}
+            </button>
             <button className="sp-btn sp-interactive" style={{ padding: '7px 11px' }} onClick={onOpenMap} title="Open City Map [M]">
               <MapIcon size={14} /> <span className="sp-hide-mobile">Map [M]</span>
             </button>
@@ -289,6 +333,8 @@ export default function GameHud({
               ? `INSPECT CERTIFICATE: ${nearby.cert.title}`
               : nearby.type === 'vehicle'
               ? nearby.label
+              : nearby.inside
+              ? `ACCESS TERMINAL: ${nearby.district.name.toUpperCase()}`
               : `ENTER ${nearby.district.name.toUpperCase()}`}
           </span>
         </button>

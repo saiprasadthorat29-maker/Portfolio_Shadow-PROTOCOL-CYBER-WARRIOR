@@ -1,7 +1,7 @@
 import React, { Component, Suspense, useCallback, useRef } from 'react';
 import * as THREE from 'three';
-import { Canvas } from '@react-three/fiber';
-import { useProgress } from '@react-three/drei';
+import { Canvas, useFrame } from '@react-three/fiber';
+import { AdaptiveDpr, useProgress } from '@react-three/drei';
 import { Physics } from '@react-three/rapier';
 import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing';
 import CityEnvironment from './CityEnvironment';
@@ -41,6 +41,23 @@ function LoadingTracker({ onProgressChange }) {
   return null;
 }
 
+function PerfMonitor({ onPerfSample }) {
+  const frames = useRef(0);
+  const accum = useRef(0);
+  useFrame((_, dt) => {
+    frames.current += 1;
+    accum.current += dt;
+    if (accum.current >= 0.6) {
+      const fps = Math.round(frames.current / accum.current);
+      const ms = ((accum.current / frames.current) * 1000).toFixed(1);
+      onPerfSample?.({ fps, ms });
+      frames.current = 0;
+      accum.current = 0;
+    }
+  });
+  return null;
+}
+
 export default function OpenWorldCanvas({
   certificates,
   activeFloorCategory,
@@ -48,17 +65,20 @@ export default function OpenWorldCanvas({
   timeMode,
   graphicsQuality,
   cameraSensitivity,
+  initialPlayerPos,
   teleportRequest,
   onTeleportHandled,
   onTelemetry,
   onTrafficTelemetry,
   onClockTick,
+  onPerfSample,
   onOpenDistrict,
   onOpenCert,
   onLoadingProgress,
   mobileInputRef,
 }) {
   const certFramesMetaRef = useRef([]);
+  const playerPosRef = useRef(new THREE.Vector3(initialPlayerPos?.[0] || 0, 1.2, initialPlayerPos?.[2] || 8));
 
   const handleClearCertMeta = useCallback(() => {
     certFramesMetaRef.current = [];
@@ -82,13 +102,16 @@ export default function OpenWorldCanvas({
             toneMappingExposure: 1.08,
           }}
         >
+          <AdaptiveDpr pixelated />
           <LoadingTracker onProgressChange={onLoadingProgress} />
+          <PerfMonitor onPerfSample={onPerfSample} />
           <Suspense fallback={null}>
             <Physics gravity={[0, -20, 0]} paused={paused}>
               <CityEnvironment
                 certificates={certificates}
                 activeFloorCategory={activeFloorCategory}
                 timeMode={timeMode}
+                playerPosRef={playerPosRef}
                 onRegisterCertMeta={handleRegisterCertMeta}
                 onClearCertMeta={handleClearCertMeta}
                 onTrafficTelemetry={onTrafficTelemetry}
@@ -97,6 +120,8 @@ export default function OpenWorldCanvas({
               <PlayerAndVehicles
                 paused={paused}
                 nightAmount={timeMode === 'night' ? 1 : timeMode === 'day' ? 0 : 0.4}
+                initialPlayerPos={initialPlayerPos}
+                playerPosRef={playerPosRef}
                 teleportRequest={teleportRequest}
                 onTeleportHandled={onTeleportHandled}
                 certFramesMetaRef={certFramesMetaRef}
