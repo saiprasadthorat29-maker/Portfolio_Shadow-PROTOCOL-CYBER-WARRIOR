@@ -1,0 +1,155 @@
+{
+  "totalZipFilesScanned": 66,
+  "publishedCertificates": 47,
+  "exactDuplicatesSkipped": [
+    {
+      "file": "prasad thoart/87b685a0-16d0-4309-a609-37d0bcfde798.pdf",
+      "duplicateOf": "prasad thoart/87b685a0-16d0-4309-a609-37d0bcfde798 (1).pdf",
+      "sha256": "6e9ccc2db453a62c125ca26d7a4188b163769926051226011f07cb0aa869247d"
+    },
+    {
+      "file": "prasad thoart/SBI.pdf",
+      "duplicateOf": "prasad thoart/Certificate_8010989708_12052026113009.pdf",
+      "sha256": "11c90021a167c85f31e9eb3bf10a4c4ebff87ca4d262abfdf163ac4fc4e402f8"
+    },
+    {
+      "file": "prasad thoart/ANTROPIC AI/certificate-htp8esngejn3-1777450369.pdf",
+      "duplicateOf": "prasad thoart/certificate-htp8esngejn3-1777450369.pdf",
+      "sha256": "0777153737b37af2b6f1eb10cb19243c0ebb0f50567465002c728c9aec900945"
+    },
+    {
+      "file": "prasad thoart/ANTROPIC AI/certificate-rtto7n7derfj-1777451535.pdf",
+      "duplicateOf": "prasad thoart/certificate-rtto7n7derfj-1777451535.pdf",
+      "sha256": "6ab40cee0d99abd74d85729b6f92bacbadc6510bc6dd197ad522b2e194495a16"
+    },
+    {
+      "file": "prasad thoart/ANTROPIC AI/certificate-tzw59gvihrev-1777450006.pdf",
+      "duplicateOf": "prasad thoart/certificate-tzw59gvihrev-1777450006.pdf",
+      "sha256": "5ede8fa552702a968a6672e6035991203358f8fe1df5e6238809b0a919456dd0"
+    },
+    {
+      "file": "prasad thoart/software engenering/LinkedIn Learning Certificate m.pdf",
+      "duplicateOf": "prasad thoart/software engenering/LinkedIn Learning Certificate j.pdf",
+      "sha256": "5c769633f8700d920f22517a85441b79bb9fbf1b115aa6a3abb30e7d4fe7062d"
+    },
+    {
+      "file": "prasad thoart/software engenering/LinkedIn Learning Certificate n.pdf",
+      "duplicateOf": "prasad thoart/software engenering/LinkedIn Learning Certificate j.pdf",
+      "sha256": "5c769633f8700d920f22517a85441b79bb9fbf1b115aa6a3abb30e7d4fe7062d"
+    }
+  ],
+  "nearDuplicatesSkipped": [
+    {
+      "file": "prasad thoart/1777450600985.jpg",
+      "reason": "Image copy of Anthropic Claude 101 (PDF kept)"
+    },
+    {
+      "file": "prasad thoart/1785511218311.jpg",
+      "reason": "JPEG copy of Guru Purnima Coordinator Certificate SU-EC-GXFFQ42 (PNG kept)"
+    },
+    {
+      "file": "prasad thoart/PRASAD THORAT (2).pdf",
+      "reason": "Duplicate of OfficeMaster Excel Using AI Workshop Nov 9"
+    },
+    {
+      "file": "prasad thoart/certificate photo/Prasad Thorat.png",
+      "reason": "Duplicate/variant of NxtWave GenAI Mastery Workshop Nov 21"
+    },
+    {
+      "file": "prasad thoart/New folder/WhatsApp Image 2026-05-25 at 11.57.27 PM.jpeg",
+      "reason": "Cropped badge image of Google Cloud Prompt Design in Vertex AI"
+    }
+  ],
+  "emptyOrIncompleteFiles": [
+    {
+      "file": "prasad thoart/Unconfirmed 657108.crdownload",
+      "size": 21680,
+      "reason": "0-byte or .crdownload partial file"
+    },
+    {
+      "file": "prasad thoart/certificate_THORAT_PRASAD_SUDHIR.pdf",
+      "size": 0,
+      "reason": "0-byte or .crdownload partial file"
+    },
+    {
+      "file": "prasad thoart/internship.pdf",
+      "size": 0,
+      "reason": "0-byte or .crdownload partial file"
+    },
+    {
+      "file": "prasad thoart/Gen AI/LinkedIn Learning Certificate.pdf",
+      "size": 0,
+      "reason": "0-byte or .crdownload partial file"
+    }
+  ],
+  "privacyOrThirdPartyHeld": [
+    {
+      "file": "prasad thoart/1787655696249.pdf",
+      "reason": "Email addressed to Sanskar Kulkarni (prashant.sanskar_25uid) — excluded; Prasad's own IGI Global approval PDF is included instead."
+    },
+    {
+      "file": "prasad thoart/WhatsApp Image 2026-01-29 at 9.30.12 PM.jpeg",
+      "reason": "Third-party certificate issued to Rohan Prakash Bhalekar (SIESM-2026) — excluded from Prasad's portfolio."
+    },
+    {
+      "file": "prasad thoart/certificate photo/PRASAD THORAT (3).jpg",
+      "reason": "NCB pledge image containing personal ID/phone number — held back pending manual privacy approval."
+    }
+  ],
+  "uncertainOcrFlagged": [
+    {
+      "slug": "biodiversity-walk-best-submission",
+      "title": "Award for Best Submission — Biodiversity Walk (International Biodiversity Day)",
+      "confidence": 0.826,
+      "reason": "OCR confidence 0.83 < 0.85 — verify text fields"
+    },
+    {
+      "slug": "microsoft-ai-skills-fest-2026",
+      "title": "AI Skills Fest 2026 Badge",
+      "confidence": 0.785,
+      "reason": "Image badge only contains event title and year; no embedded date or credential ID."
+    },
+    {
+      "slug": "beyond-the-idea-international-workshop",
+      "title": "Beyond the Idea: Turning Innovation into a Viable Business",
+      "confidence": 0.845,
+      "reason": "OCR confidence 0.84 < 0.85 — verify text fields"
+    },
+    {
+      "slug": "kodekloud-aws-ecs",
+      "title": "Amazon Elastic Container Service (AWS ECS)",
+      "confidence": 0.848,
+      "reason": "OCR confidence 0.85 < 0.85 — verify text fields"
+    },
+    {
+      "slug": "officemaster-powerbi-workshop",
+      "title": "PowerBI AI Dashboards Workshop",
+      "confidence": 0.837,
+      "reason": "OCR confidence 0.84 < 0.85 — verify text fields"
+    },
+    {
+      "slug": "udemy-master-c-language",
+      "title": "Programming for Beginners: Master the C Language",
+      "confidence": 0.815,
+      "reason": "OCR confidence 0.81 < 0.85 — verify text fields"
+    },
+    {
+      "slug": "guru-purnima-quiz-coordinator-excellence",
+      "title": "Certificate of Excellence — Event Coordinator (Guru Purnima Online Quiz 2026)",
+      "confidence": 0.845,
+      "reason": "OCR confidence 0.84 < 0.85 — verify text fields"
+    },
+    {
+      "slug": "nxtwave-genai-mastery-buildathon",
+      "title": "Generative AI Mastery Workshop (GenAI Buildathon)",
+      "confidence": 0.827,
+      "reason": "OCR confidence 0.83 < 0.85 — verify text fields"
+    },
+    {
+      "slug": "google-cloud-prompt-design-vertex-ai",
+      "title": "Prompt Design in Vertex AI (Skill Badge)",
+      "confidence": 0.836,
+      "reason": "OCR confidence 0.84 < 0.85 — verify text fields"
+    }
+  ]
+}
