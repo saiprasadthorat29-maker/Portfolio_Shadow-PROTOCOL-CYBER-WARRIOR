@@ -725,7 +725,10 @@ export default function DistrictModal({
             <Github size={14} /> GitHub Repositories
           </a>
           <a href={`mailto:${BRANDING.email}`} className="sp-btn">
-            <Mail size={14} /> {BRANDING.email}
+            <Mail size={14} /> Work: {BRANDING.email}
+          </a>
+          <a href={`mailto:${BRANDING.personalEmail}`} className="sp-btn">
+            <Mail size={14} /> Personal: {BRANDING.personalEmail}
           </a>
           <a href={BRANDING.calendly} target="_blank" rel="noopener noreferrer" className="sp-btn sp-btn-amber">
             <Calendar size={14} /> Book 30-Min Calendly Call
@@ -772,7 +775,10 @@ export default function DistrictModal({
           <Github size={18} color="#00f5d4" /> GitHub (25 Repos)
         </a>
         <a href={`mailto:${BRANDING.email}`} className="sp-btn" style={{ padding: 16, justifyContent: 'flex-start' }}>
-          <Mail size={18} color="#fbbf24" /> Email Prasad
+          <Mail size={18} color="#fbbf24" /> Work: {BRANDING.email}
+        </a>
+        <a href={`mailto:${BRANDING.personalEmail}`} className="sp-btn" style={{ padding: 16, justifyContent: 'flex-start' }}>
+          <Mail size={18} color="#00f5d4" /> Personal: {BRANDING.personalEmail}
         </a>
         <a href={BRANDING.calendly} target="_blank" rel="noopener noreferrer" className="sp-btn" style={{ padding: 16, justifyContent: 'flex-start' }}>
           <Calendar size={18} color="#f472b6" /> Calendly (30 min)

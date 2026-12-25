@@ -12,6 +12,7 @@ export const BRANDING = {
   program: 'Integrated B.Tech (Diploma + Degree) — Computer Science & Engineering',
   yearStatus: '2nd Year (In Progress)',
   email: 'prasad.thorat_25uid@sanjivani.edu.in',
+  personalEmail: 'saiprasadthorat29@gmail.com',
   linkedin: 'https://www.linkedin.com/in/prasad-thorat-a38578372',
   github: 'https://github.com/prasadthorat25uid-arch',
   calendly: 'https://calendly.com/prasadthorat29/30min',
