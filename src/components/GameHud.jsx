@@ -20,6 +20,7 @@ import { BRANDING, MISSIONS } from '../data/portfolioData';
 import { DISTRICTS } from '../data/districts';
 
 export default function GameHud({
+  districts = DISTRICTS,
   telemetry,
   traffic,
   clockState,
@@ -276,7 +277,7 @@ export default function GameHud({
               {(traffic || []).map((t, idx) => (
                 <circle key={idx} cx={mapCoord(t.x)} cy={mapCoord(t.z)} r="1.8" fill="#fbbf24" />
               ))}
-              {DISTRICTS.map((d) => (
+              {districts.map((d) => (
                 <circle key={d.id} cx={mapCoord(d.position[0])} cy={mapCoord(d.position[2])} r="4.5" fill={d.color} />
               ))}
               <g transform={`translate(${px}, ${pz}) rotate(${headingDeg})`}>

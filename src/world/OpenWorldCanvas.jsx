@@ -61,6 +61,8 @@ function PerfMonitor({ onPerfSample }) {
 export default function OpenWorldCanvas({
   certificates,
   activeFloorCategory,
+  districts,
+  allBuildings,
   paused,
   timeMode,
   graphicsQuality,
@@ -115,6 +117,7 @@ export default function OpenWorldCanvas({
               <CityEnvironment
                 certificates={certificates}
                 activeFloorCategory={activeFloorCategory}
+                allBuildings={allBuildings}
                 timeMode={timeMode}
                 graphicsQuality={graphicsQuality}
                 playerPosRef={playerPosRef}
@@ -126,6 +129,8 @@ export default function OpenWorldCanvas({
               <PlayerAndVehicles
                 paused={paused}
                 nightAmount={timeMode === 'night' ? 1 : timeMode === 'day' ? 0 : 0.4}
+                districts={districts}
+                allBuildings={allBuildings}
                 initialPlayerPos={initialPlayerPos}
                 playerPosRef={playerPosRef}
                 teleportRequest={teleportRequest}

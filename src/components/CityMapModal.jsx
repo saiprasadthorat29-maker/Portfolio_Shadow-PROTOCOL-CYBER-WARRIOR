@@ -5,6 +5,7 @@ import { MISSIONS } from '../data/portfolioData';
 
 export default function CityMapModal({
   open,
+  districts = DISTRICTS,
   telemetry,
   completedMissions,
   onTeleport,
@@ -51,7 +52,7 @@ export default function CityMapModal({
               ))}
 
               {/* Buildings */}
-              {DISTRICTS.map((d) => {
+              {districts.map((d) => {
                 const dx = mapCoord(d.position[0]);
                 const dz = mapCoord(d.position[2]);
                 return (
@@ -84,7 +85,7 @@ export default function CityMapModal({
             <div className="sp-font-mono" style={{ fontSize: 11.5, color: '#fbbf24' }}>
               CLICK ANY LOCATION TO FAST-TRAVEL
             </div>
-            {DISTRICTS.map((d) => {
+            {districts.map((d) => {
               const mission = MISSIONS.find((m) => m.targetDistrictId === d.id);
               const done = mission && completedMissions.includes(mission.id);
               return (

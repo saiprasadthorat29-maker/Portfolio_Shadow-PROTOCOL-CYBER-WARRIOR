@@ -767,12 +767,14 @@ export default function DistrictModal({
           <p style={{ fontSize: 13.5, color: '#9ab0c9', marginTop: 6 }}>{BRANDING.subtitle}</p>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 16 }}>
             <a
-              href="/assets/resume/Prasad_Thorat_Resume.pdf"
+              href={BRANDING.resumeUrl || '/assets/resume/Prasad_Thorat_Resume.pdf'}
               download="Prasad_Sudhir_Thorat_Resume.pdf"
+              target="_blank"
+              rel="noopener noreferrer"
               className="sp-btn"
               onClick={() => onResumeInspected?.()}
             >
-              <Download size={14} /> Static Archive PDF
+              <Download size={14} /> {BRANDING.resumeUrl ? 'Uploaded Resume PDF' : 'Static Archive PDF'}
             </a>
             <button className="sp-btn sp-btn-primary" onClick={onEnterRecruiterMode}>
               <UserCheck size={14} /> Recruiter Summary Mode

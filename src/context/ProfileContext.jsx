@@ -9,16 +9,23 @@ import {
   RESEARCH_DATA,
   SKILL_MATRIX_DATA,
 } from '../data/portfolioData';
+import { CITY_FILLER_BUILDINGS, DISTRICTS } from '../data/districts';
+import { supabase } from '../lib/supabaseClient';
 
 const DB_STORAGE_KEY = 'shadow_protocol_profile_db_v2';
 const CAT_STORAGE_KEY = 'shadow_protocol_category_overrides_v1';
+const LOCAL_BACKUPS_KEY = 'shadow_protocol_local_backups_v1';
 
 const DEFAULT_ABOUT =
   'Integrated B.Tech Computer Science & Engineering student at Sanjivani University (2nd Year) specializing in Software Engineering, Cybersecurity, Applied Artificial Intelligence, and Innovation. Cybersecurity Intern at InternsPort Innovation Pvt. Ltd., Vice President of RISE Club, and author/co-author of IEEE OCIT 2026 & IGI Global research manuscripts.';
 
 export function createBaselineProfile() {
   return {
-    branding: { ...BRANDING },
+    branding: {
+      ...BRANDING,
+      welcomeText: `WELCOME IN ${BRANDING.cityName} WORLD`,
+      resumeUrl: '/assets/resume/Prasad_Thorat_Resume.pdf',
+    },
     about: DEFAULT_ABOUT,
     education: { ...EDUCATION_DATA },
     experience: [...EXPERIENCE_DATA],
@@ -27,6 +34,7 @@ export function createBaselineProfile() {
     skills: [...SKILL_MATRIX_DATA],
     certificates: [...initialCertificates],
     achievements: [...ACHIEVEMENT_TIMELINE],
+    buildings: {}, // { [buildingId]: { name, shortName, subtitle, color, stationLabel, stationMessage, lightBoost } }
     resumeVersionNumber: 1,
     updatedAt: '2026-12-25T17:00:00.000Z',
     resumeVersions: [
@@ -40,18 +48,34 @@ export function createBaselineProfile() {
   };
 }
 
+function mergeWithDefaults(raw) {
+  const base = createBaselineProfile();
+  if (!raw || typeof raw !== 'object') return base;
+  return {
+    ...base,
+    ...raw,
+    branding: { ...base.branding, ...(raw.branding || {}) },
+    education: { ...base.education, ...(raw.education || {}) },
+    buildings: { ...(raw.buildings || {}) },
+  };
+}
+
 const ProfileContext = createContext(null);
 
 export function ProfileProvider({ children }) {
   const [profile, setProfile] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(DB_STORAGE_KEY) || 'null');
-      if (saved && saved.branding) return saved;
+      if (saved && saved.branding) return mergeWithDefaults(saved);
     } catch {
       // ignore storage errors
     }
     return createBaselineProfile();
   });
+
+  // Staged draft & live preview toggle before publishing
+  const [draftProfile, setDraftProfile] = useState(null);
+  const [previewDraftLive, setPreviewDraftLive] = useState(false);
 
   const [categoryOverrides, setCategoryOverrides] = useState(() => {
     try {
@@ -61,14 +85,23 @@ export function ProfileProvider({ children }) {
     }
   });
 
+  const [backups, setBackups] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(LOCAL_BACKUPS_KEY) || '[]');
+    } catch {
+      return [];
+    }
+  });
+
   const [adminAuth, setAdminAuth] = useState({
     checked: false,
     serverReachable: false,
     authenticated: false,
     localDevMode: false,
-    adminUser: null,
+    role: null,
     capabilities: {
       passcodeConfigured: false,
+      supabaseAuthConfigured: Boolean(supabase),
       linkedinOAuthConfigured: false,
       blobStorageConfigured: false,
       supportedOidcFields: ['sub', 'name', 'given_name', 'family_name', 'picture', 'locale', 'email', 'email_verified'],
@@ -98,6 +131,20 @@ export function ProfileProvider({ children }) {
     }
   }, []);
 
+  const fetchBackups = useCallback(async () => {
+    try {
+      const res = await fetch('/api/admin/backups', { headers: { Accept: 'application/json' } });
+      if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
+        const json = await res.json();
+        if (Array.isArray(json.backups)) {
+          setBackups(json.backups);
+        }
+      }
+    } catch {
+      // fallback to local backups
+    }
+  }, []);
+
   const refreshServerState = useCallback(async () => {
     try {
       const [profRes, authRes] = await Promise.all([
@@ -111,8 +158,9 @@ export function ProfileProvider({ children }) {
       if (profRes.ok && profCt.includes('application/json')) {
         const pJson = await profRes.json();
         if (pJson.exists && pJson.profile?.branding) {
-          setProfile(pJson.profile);
-          persistLocal(pJson.profile);
+          const merged = mergeWithDefaults(pJson.profile);
+          setProfile(merged);
+          persistLocal(merged);
         }
       }
 
@@ -123,17 +171,37 @@ export function ProfileProvider({ children }) {
           checked: true,
           serverReachable: true,
           authenticated: Boolean(aJson.authenticated),
-          adminUser: aJson.adminUser,
+          role: aJson.adminUser?.role || (aJson.authenticated ? 'admin' : null),
           capabilities: aJson.capabilities || prev.capabilities,
           adminState: aJson.adminState || prev.adminState,
         }));
+        if (aJson.authenticated) {
+          fetchBackups();
+        }
         return;
       }
     } catch {
-      // Static vite preview / localhost fallback
+      // Static vite preview fallback
     }
 
-    // Load local pending queue / history if static preview
+    // Fallback: query Supabase public portfolio_state directly over HTTPS when running on static Vite preview
+    if (supabase) {
+      try {
+        const { data } = await supabase
+          .from('portfolio_state')
+          .select('profile_data')
+          .eq('id', 'main')
+          .maybeSingle();
+        if (data?.profile_data?.branding) {
+          const merged = mergeWithDefaults(data.profile_data);
+          setProfile(merged);
+          persistLocal(merged);
+        }
+      } catch {
+        // ignore offline fallback
+      }
+    }
+
     let localQueue = [];
     let localHistory = [];
     try {
@@ -154,24 +222,37 @@ export function ProfileProvider({ children }) {
         syncHistory: localHistory,
       },
     }));
-  }, [persistLocal]);
+  }, [persistLocal, fetchBackups]);
 
   useEffect(() => {
     refreshServerState();
   }, [refreshServerState]);
 
+  const activeSourceProfile = previewDraftLive && draftProfile ? draftProfile : profile;
+
   const effectiveCertificates = useMemo(() => {
-    return (profile.certificates || []).map((c) =>
+    return (activeSourceProfile.certificates || []).map((c) =>
       categoryOverrides[c.id] ? { ...c, category: categoryOverrides[c.id] } : c
     );
-  }, [profile.certificates, categoryOverrides]);
+  }, [activeSourceProfile.certificates, categoryOverrides]);
+
+  // Apply building name/interior overrides dynamically to both Districts and City Buildings
+  const effectiveDistricts = useMemo(() => {
+    const overrides = activeSourceProfile.buildings || {};
+    return DISTRICTS.map((d) => (overrides[d.id] ? { ...d, ...overrides[d.id] } : d));
+  }, [activeSourceProfile.buildings]);
+
+  const effectiveCityBuildings = useMemo(() => {
+    const overrides = activeSourceProfile.buildings || {};
+    return CITY_FILLER_BUILDINGS.map((b) => (overrides[b.id] ? { ...b, ...overrides[b.id] } : b));
+  }, [activeSourceProfile.buildings]);
 
   const effectiveProfile = useMemo(
     () => ({
-      ...profile,
+      ...activeSourceProfile,
       certificates: effectiveCertificates,
     }),
-    [profile, effectiveCertificates]
+    [activeSourceProfile, effectiveCertificates]
   );
 
   const changeCertificateCategory = useCallback((certId, newCat) => {
@@ -186,11 +267,33 @@ export function ProfileProvider({ children }) {
     });
   }, []);
 
+  const recordLocalBackup = useCallback((snap, reason) => {
+    const entry = {
+      id: Date.now(),
+      version_label: `v${snap.resumeVersionNumber || 1}.0`,
+      reason: reason || 'Automatic Backup',
+      created_at: new Date().toISOString(),
+      snapshot: snap,
+    };
+    setBackups((prev) => {
+      const next = [entry, ...prev].slice(0, 15);
+      try {
+        localStorage.setItem(LOCAL_BACKUPS_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
+
   const appendVersionAndPublish = useCallback(
-    async (mutatedProfile, summaryText, sourceLabel = 'Admin Dashboard') => {
+    async (mutatedProfile, summaryText, sourceLabel = 'Admin Control Panel', backupReason = null) => {
       const nowIso = new Date().toISOString();
       const nextVerNum = (profile.resumeVersionNumber || 1) + 1;
       const versionTag = `v${nextVerNum}.0`;
+
+      // Record local backup safeguard immediately
+      recordLocalBackup(profile, backupReason || summaryText || 'Pre-publish backup');
 
       const { resumeVersions: _prevVers, ...snapshotData } = mutatedProfile;
       const nextProfile = {
@@ -209,6 +312,8 @@ export function ProfileProvider({ children }) {
       };
 
       setProfile(nextProfile);
+      setDraftProfile(null);
+      setPreviewDraftLive(false);
       persistLocal(nextProfile);
 
       if (adminAuth.serverReachable && adminAuth.authenticated) {
@@ -219,11 +324,12 @@ export function ProfileProvider({ children }) {
             profile: nextProfile,
             historyNote: summaryText,
             historySource: sourceLabel,
+            backupReason: backupReason || summaryText,
           }),
         });
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
-          throw new Error(err.error || 'Failed to publish to Vercel Blob');
+          throw new Error(err.error || 'Failed to publish to Supabase / server');
         }
         await refreshServerState();
       } else {
@@ -249,7 +355,113 @@ export function ProfileProvider({ children }) {
       }
       return nextProfile;
     },
-    [profile, adminAuth, persistLocal, refreshServerState]
+    [profile, adminAuth, persistLocal, refreshServerState, recordLocalBackup]
+  );
+
+  // Stage changes in Draft without publishing yet
+  const stageDraftChange = useCallback(
+    (mutator) => {
+      setDraftProfile((prevDraft) => {
+        const base = structuredClone(prevDraft || profile);
+        return mutator(base);
+      });
+    },
+    [profile]
+  );
+
+  const discardDraft = useCallback(() => {
+    setDraftProfile(null);
+    setPreviewDraftLive(false);
+  }, []);
+
+  const publishDraft = useCallback(
+    async (summaryText = 'Published staged admin changes') => {
+      if (!draftProfile) return null;
+      return appendVersionAndPublish(draftProfile, summaryText, 'Admin Control Panel');
+    },
+    [draftProfile, appendVersionAndPublish]
+  );
+
+  const createManualBackup = useCallback(
+    async (reason = 'Manual Snapshot Backup') => {
+      if (adminAuth.serverReachable && adminAuth.authenticated) {
+        const res = await fetch('/api/admin/backups', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'create', reason, snapshot: profile }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && Array.isArray(data.backups)) {
+          setBackups(data.backups);
+          return;
+        }
+      }
+      recordLocalBackup(profile, reason);
+    },
+    [adminAuth, profile, recordLocalBackup]
+  );
+
+  const restoreBackupById = useCallback(
+    async (backupId) => {
+      if (adminAuth.serverReachable && adminAuth.authenticated) {
+        const res = await fetch('/api/admin/backups', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'restore', backupId }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Backup restore failed');
+        if (data.profile) {
+          const merged = mergeWithDefaults(data.profile);
+          setProfile(merged);
+          persistLocal(merged);
+        }
+        if (Array.isArray(data.backups)) setBackups(data.backups);
+        setDraftProfile(null);
+        setPreviewDraftLive(false);
+        return;
+      }
+
+      const localTarget = backups.find((b) => b.id === backupId);
+      if (!localTarget?.snapshot) throw new Error('Backup snapshot not found');
+      await appendVersionAndPublish(
+        mergeWithDefaults(localTarget.snapshot),
+        `Restored backup (${localTarget.version_label})`,
+        'Backup Restore',
+        `Safeguard before restoring ${localTarget.version_label}`
+      );
+    },
+    [adminAuth, backups, persistLocal, appendVersionAndPublish]
+  );
+
+  const uploadAssetFile = useCallback(
+    async (file, folder = 'certificates') => {
+      if (!file) throw new Error('No file selected');
+      if (adminAuth.serverReachable && adminAuth.authenticated) {
+        const fd = new FormData();
+        fd.append('file', file);
+        fd.append('folder', folder);
+        const upRes = await fetch('/api/upload-cert', { method: 'POST', body: fd });
+        const upJson = await upRes.json().catch(() => ({}));
+        if (!upRes.ok) throw new Error(upJson.error || 'Upload failed');
+        return upJson;
+      }
+      // Static preview fallback: convert to data URL
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error('Failed to read file'));
+        reader.readAsDataURL(file);
+      });
+      return {
+        ok: true,
+        storage: 'local-preview',
+        fileUrl: dataUrl,
+        fileType: file.type === 'application/pdf' ? 'pdf' : 'image',
+        sourceFilename: file.name,
+      };
+    },
+    [adminAuth.serverReachable, adminAuth.authenticated]
   );
 
   const loginAdmin = useCallback(
@@ -257,7 +469,7 @@ export function ProfileProvider({ children }) {
       const payload =
         typeof credentials === 'string'
           ? { passcode: credentials }
-          : { email: credentials?.email || '', passcode: credentials?.passcode || credentials?.password || '' };
+          : { passcode: credentials?.passcode || credentials?.password || '' };
 
       if (adminAuth.serverReachable) {
         const res = await fetch('/api/admin/auth', {
@@ -266,7 +478,7 @@ export function ProfileProvider({ children }) {
           body: JSON.stringify({ action: 'login', ...payload }),
         });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || 'Invalid credentials');
+        if (!res.ok) throw new Error(data.error || 'Invalid admin password');
         await refreshServerState();
         return true;
       }
@@ -277,7 +489,7 @@ export function ProfileProvider({ children }) {
         ...prev,
         authenticated: true,
         localDevMode: true,
-        adminUser: { email: payload.email || 'local-preview@shadow-protocol', via: 'local-preview' },
+        role: 'admin',
       }));
       return true;
     },
@@ -296,7 +508,7 @@ export function ProfileProvider({ children }) {
       ...prev,
       authenticated: false,
       localDevMode: false,
-      adminUser: null,
+      role: null,
     }));
   }, [adminAuth.serverReachable]);
 
@@ -355,7 +567,6 @@ export function ProfileProvider({ children }) {
         ? (adminAuth.adminState.pendingChanges || []).find((c) => c.id === changeId)
         : null;
 
-      // Server-originated OIDC pending change
       if (adminAuth.serverReachable && serverItem?.source?.includes('OIDC')) {
         const res = await fetch('/api/linkedin/sync', {
           method: 'POST',
@@ -390,31 +601,32 @@ export function ProfileProvider({ children }) {
 
   const resetDatabaseToBaseline = useCallback(async () => {
     const base = createBaselineProfile();
-    setProfile(base);
-    persistLocal(base);
+    await appendVersionAndPublish(base, 'Reset portfolio & resume database to baseline verified files.', 'Admin Reset', 'Auto-backup before Reset to Baseline');
     try {
       localStorage.removeItem('shadow_protocol_local_pending_v1');
-      localStorage.removeItem('shadow_protocol_local_history_v1');
     } catch {
       // ignore
     }
-    if (adminAuth.serverReachable && adminAuth.authenticated) {
-      await fetch('/api/profile', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          profile: base,
-          historyNote: 'Reset portfolio & resume database to baseline verified files.',
-          historySource: 'Admin Reset',
-        }),
-      });
-      await refreshServerState();
-    }
-  }, [adminAuth, persistLocal, refreshServerState]);
+  }, [appendVersionAndPublish]);
 
   const value = {
     profile: effectiveProfile,
+    publishedProfile: profile,
+    draftProfile,
+    hasDraftChanges: Boolean(draftProfile),
+    previewDraftLive,
+    setPreviewDraftLive,
+    stageDraftChange,
+    discardDraft,
+    publishDraft,
+    effectiveDistricts,
+    effectiveCityBuildings,
+    effectiveAllBuildings: [...effectiveDistricts, ...effectiveCityBuildings],
     adminAuth,
+    backups,
+    createManualBackup,
+    restoreBackupById,
+    uploadAssetFile,
     refreshServerState,
     loginAdmin,
     logoutAdmin,

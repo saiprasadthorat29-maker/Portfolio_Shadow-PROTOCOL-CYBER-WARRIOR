@@ -382,9 +382,9 @@ function WalkableInteriorBuilding({ building: d, facade, sign, brickMats, nightA
   );
 }
 
-export default function ArchitecturalBuildings({ brickMats, nightAmount }) {
+export default function ArchitecturalBuildings({ buildings = ALL_BUILDINGS, brickMats, nightAmount }) {
   const visuals = useMemo(() => {
-    return ALL_BUILDINGS.map((b, idx) => ({
+    return buildings.map((b, idx) => ({
       building: b,
       isDistrict: idx < 8,
       facade: createSkyscraperFacadeTextures(
@@ -393,7 +393,7 @@ export default function ArchitecturalBuildings({ brickMats, nightAmount }) {
       ),
       sign: createBillboardTexture(b.name.toUpperCase(), b.subtitle || 'SHADOW PROTOCOL DISTRICT', b.color || '#38bdf8'),
     }));
-  }, []);
+  }, [buildings]);
 
   return (
     <group>

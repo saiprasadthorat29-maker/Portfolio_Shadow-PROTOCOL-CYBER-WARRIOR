@@ -58,9 +58,9 @@ export function getBuildingDoorWorldPos(b) {
 }
 
 // Detect which building interior the player is currently standing inside
-export function findBuildingContainingPoint(wx, wy, wz) {
+export function findBuildingContainingPoint(wx, wy, wz, buildings = ALL_BUILDINGS) {
   if (wy > 5.4) return null;
-  for (const b of ALL_BUILDINGS) {
+  for (const b of buildings) {
     const { lx, lz } = worldToBuildingLocal(b, wx, wz);
     const halfW = b.size[0] / 2 - 0.35;
     const halfD = b.size[2] / 2 - 0.35;
@@ -72,9 +72,9 @@ export function findBuildingContainingPoint(wx, wy, wz) {
 }
 
 // Step all animated building doors each frame and auto-close smoothly once player clears threshold
-export function stepBuildingDoors(dt, playerPos) {
+export function stepBuildingDoors(dt, playerPos, buildings = ALL_BUILDINGS) {
   const now = Date.now();
-  for (const b of ALL_BUILDINGS) {
+  for (const b of buildings) {
     const st = ensureDoorState(b.id);
     const doorPos = getBuildingDoorWorldPos(b);
     const distToDoor = playerPos

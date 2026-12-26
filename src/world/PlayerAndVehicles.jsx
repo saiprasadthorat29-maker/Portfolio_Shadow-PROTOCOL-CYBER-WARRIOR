@@ -104,6 +104,8 @@ export function useNormalizedGLB(url, targetLength) {
 export default function PlayerAndVehicles({
   paused,
   nightAmount,
+  districts = DISTRICTS,
+  allBuildings = ALL_BUILDINGS,
   initialPlayerPos,
   playerPosRef,
   teleportRequest,
@@ -193,7 +195,7 @@ export default function PlayerAndVehicles({
 
   useEffect(() => {
     if (!teleportRequest) return;
-    const d = DISTRICTS.find((item) => item.id === teleportRequest.districtId);
+    const d = districts.find((item) => item.id === teleportRequest.districtId);
     if (d && playerRbRef.current) {
       const s = stateRef.current;
       s.inVehicle = null;
@@ -206,7 +208,7 @@ export default function PlayerAndVehicles({
       s.camYaw = d.doorYaw;
     }
     onTeleportHandled?.();
-  }, [teleportRequest, onTeleportHandled]);
+  }, [teleportRequest, onTeleportHandled, districts]);
 
   useEffect(() => {
     const findNearby = () => {
@@ -220,11 +222,11 @@ export default function PlayerAndVehicles({
         }
       }
 
-      const insideBuilding = findBuildingContainingPoint(pPos.x, pPos.y, pPos.z);
+      const insideBuilding = findBuildingContainingPoint(pPos.x, pPos.y, pPos.z, allBuildings);
 
       // 1. Check closed animated doorways (outside OR inside exit threshold)
       if (!s.inVehicle) {
-        for (const b of ALL_BUILDINGS) {
+        for (const b of allBuildings) {
           const doorPos = getBuildingDoorWorldPos(b);
           const distDoor = Math.hypot(pPos.x - doorPos.x, pPos.z - doorPos.z);
           if (distDoor < 4.4) {
@@ -242,7 +244,7 @@ export default function PlayerAndVehicles({
 
       // 2. Inside a building: interact with central terminal, exhibits, or furnished room props
       if (insideBuilding) {
-        const isPortfolioDistrict = DISTRICTS.some((d) => d.id === insideBuilding.id);
+        const isPortfolioDistrict = districts.some((d) => d.id === insideBuilding.id);
         if (isPortfolioDistrict) {
           return { type: 'district', district: insideBuilding, inside: true };
         }
@@ -620,10 +622,10 @@ export default function PlayerAndVehicles({
     if (playerPosRef?.current) {
       playerPosRef.current.set(pNow.x, pNow.y, pNow.z);
     }
-    stepBuildingDoors(dt, pNow);
+    stepBuildingDoors(dt, pNow, allBuildings);
 
     // Seamless Indoor/Outdoor third-person shoulder camera + ceiling clamp + raycast wall collision
-    const insideBuilding = findBuildingContainingPoint(pNow.x, pNow.y, pNow.z);
+    const insideBuilding = findBuildingContainingPoint(pNow.x, pNow.y, pNow.z, allBuildings);
     s.indoorBlend = THREE.MathUtils.lerp(s.indoorBlend || 0, insideBuilding ? 1 : 0, Math.min(1, dt * 6));
 
     const desiredLook = new THREE.Vector3(pNow.x, pNow.y + 0.8, pNow.z);
@@ -666,7 +668,7 @@ export default function PlayerAndVehicles({
       if (insideBuilding) {
         currentZone = `${insideBuilding.name} (Indoor)`;
       } else {
-        for (const d of DISTRICTS) {
+        for (const d of districts) {
           if (Math.hypot(pNow.x - d.position[0], pNow.z - d.position[2]) < 24) {
             currentZone = d.name;
             break;

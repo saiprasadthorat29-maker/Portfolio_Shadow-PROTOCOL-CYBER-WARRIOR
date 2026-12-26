@@ -2,7 +2,6 @@ import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useStat
 import { Eye, Gamepad2, Layers, Shield, ShieldCheck, Sparkles, UserCheck, X } from 'lucide-react';
 import assetAudit from './data/assetAudit.json';
 import { CERTIFICATION_CATEGORIES, MISSIONS } from './data/portfolioData';
-import { DISTRICTS } from './data/districts';
 import { useProfile } from './context/ProfileContext';
 import { shadowAudio } from './world/audioEngine';
 import GameHud from './components/GameHud';
@@ -27,7 +26,12 @@ function readSavedState() {
 }
 
 export default function App() {
-  const { profile, changeCertificateCategory } = useProfile();
+  const {
+    profile,
+    effectiveDistricts,
+    effectiveAllBuildings,
+    changeCertificateCategory,
+  } = useProfile();
   const BRANDING = profile.branding;
   const certificates = profile.certificates;
 
@@ -282,14 +286,14 @@ export default function App() {
           return;
         }
         if (!showMap && !showDirectory) {
-          const matched = DISTRICTS.find((d) => d.hotkey === e.key);
+          const matched = effectiveDistricts.find((d) => d.hotkey === e.key);
           if (matched) handleTeleport(matched.id);
         }
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [showAdmin, activeCert, activeDistrict, showDirectory, showMap, showPause, showIntro, mode, handleTeleport]);
+  }, [showAdmin, activeCert, activeDistrict, showDirectory, showMap, showPause, showIntro, mode, handleTeleport, effectiveDistricts]);
 
   const paused =
     mode !== 'world' ||
@@ -318,6 +322,8 @@ export default function App() {
             <OpenWorldCanvas
               certificates={certificates}
               activeFloorCategory={activeFloorCategory}
+              districts={effectiveDistricts}
+              allBuildings={effectiveAllBuildings}
               paused={paused}
               timeMode={timeMode}
               graphicsQuality={graphicsQuality}
@@ -339,6 +345,7 @@ export default function App() {
           </Suspense>
 
           <GameHud
+            districts={effectiveDistricts}
             telemetry={telemetry}
             traffic={trafficTelemetry}
             clockState={clockState}
@@ -401,6 +408,7 @@ export default function App() {
 
       <CityMapModal
         open={showMap}
+        districts={effectiveDistricts}
         telemetry={telemetry}
         completedMissions={completedMissions}
         onTeleport={handleTeleport}
@@ -465,7 +473,7 @@ export default function App() {
             </div>
             <div className="sp-modal-body" style={{ display: 'grid', gap: 14 }}>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 12 }}>
-                {DISTRICTS.map((d) => (
+                {effectiveDistricts.map((d) => (
                   <div
                     key={d.id}
                     style={{
@@ -583,7 +591,7 @@ export default function App() {
                     marginTop: 4,
                   }}
                 >
-                  WELCOME IN {BRANDING.cityName} WORLD
+                  {BRANDING.welcomeText || `WELCOME IN ${BRANDING.cityName} WORLD`}
                 </div>
                 <div style={{ fontSize: 13.5, color: '#cbd5e1', fontWeight: 500, marginTop: 4 }}>
                   {BRANDING.subtitle}

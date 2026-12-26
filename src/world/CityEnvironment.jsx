@@ -5,6 +5,7 @@ import { Environment, Lightformer, Sky, Stars, useAnimations, useGLTF, useTextur
 import { CuboidCollider, RigidBody } from '@react-three/rapier';
 import { SkeletonUtils } from 'three-stdlib';
 import ArchitecturalBuildings, { InstancedCityFurniture } from './ArchitecturalBuildings';
+import { ALL_BUILDINGS } from '../data/districts';
 import {
   createBillboardTexture,
   createCertLabelTexture,
@@ -203,6 +204,7 @@ function CertHologramFrame({ cert, posX, posZ, onRegisterMeta }) {
 export default function CityEnvironment({
   certificates,
   activeFloorCategory,
+  allBuildings = ALL_BUILDINGS,
   timeMode,
   graphicsQuality = 'high',
   playerPosRef,
@@ -570,7 +572,7 @@ export default function CityEnvironment({
       ))}
 
       {/* 8 Walkable-Interior Portfolio Buildings & LOD Urban Skyline */}
-      <ArchitecturalBuildings brickMats={brickMats} nightAmount={nightAmountState} />
+      <ArchitecturalBuildings buildings={allBuildings} brickMats={brickMats} nightAmount={nightAmountState} />
 
       {/* Certification Hall Forecourt & Interior Holographic Gallery */}
       <Suspense fallback={null}>

@@ -84,6 +84,18 @@ export default function OnlineResumePanel({ onResumeAction }) {
           >
             <Download size={14} /> Download {activeVersionMeta.version} PDF
           </button>
+          {profile.branding?.resumeUrl && (
+            <a
+              href={profile.branding.resumeUrl}
+              download="Prasad_Sudhir_Thorat_Resume.pdf"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="sp-btn"
+              onClick={() => onResumeAction?.()}
+            >
+              <Download size={14} /> Uploaded Resume PDF
+            </a>
+          )}
         </div>
       </div>
 
