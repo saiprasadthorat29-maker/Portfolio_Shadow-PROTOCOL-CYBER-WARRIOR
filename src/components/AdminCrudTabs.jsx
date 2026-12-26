@@ -20,6 +20,10 @@ import {
 } from 'lucide-react';
 import { CERTIFICATION_CATEGORIES } from '../data/portfolioData';
 import { renderPdfFileToPreview } from '../utils/pdfPreview';
+import CertificateThumb from './CertificateThumb';
+
+const MAX_CERT_BYTES = 10 * 1024 * 1024;
+const ALLOWED_CERT_MIME = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
 
 const inputStyle = {
   width: '100%',
@@ -207,6 +211,7 @@ export function CertificatesCrudManager({ profile, onApplyChange, onUploadFile, 
   const [draftFile, setDraftFile] = useState(null);
   const [draftPreview, setDraftPreview] = useState(null);
   const [renderingPdf, setRenderingPdf] = useState(false);
+  const [uploadStage, setUploadStage] = useState('');
   const [formError, setFormError] = useState(null);
   const [form, setForm] = useState({
     title: '',
@@ -244,6 +249,7 @@ export function CertificatesCrudManager({ profile, onApplyChange, onUploadFile, 
     setDraftFile(null);
     setDraftPreview(null);
     setRenderingPdf(false);
+    setUploadStage('');
     setFormError(null);
     setForm({
       title: '',
@@ -265,7 +271,14 @@ export function CertificatesCrudManager({ profile, onApplyChange, onUploadFile, 
   const startEdit = (cert) => {
     setEditingId(cert.id);
     setDraftFile(null);
-    setDraftPreview(cert.thumbnailUrl ? { dataUrl: cert.thumbnailUrl, previewFile: null } : null);
+    setUploadStage('');
+    const safeThumb =
+      cert.thumbnailUrl && !String(cert.thumbnailUrl).includes('profile-avatar')
+        ? cert.thumbnailUrl
+        : cert.fileType === 'image'
+        ? cert.fileUrl
+        : null;
+    setDraftPreview(safeThumb ? { dataUrl: safeThumb, previewFile: null } : null);
     setForm({
       title: cert.title || '',
       issuer: cert.issuer || '',
@@ -285,19 +298,31 @@ export function CertificatesCrudManager({ profile, onApplyChange, onUploadFile, 
 
   const handleSelectCertFile = async (e) => {
     const file = e.target.files?.[0] || null;
-    setDraftFile(file);
+    e.target.value = '';
     setFormError(null);
-    if (!file) {
-      setDraftPreview(null);
+    if (!file) return;
+
+    const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+    const isImage =
+      ALLOWED_CERT_MIME.has(file.type) || /\.(jpe?g|png|webp)$/i.test(file.name);
+
+    if (!isPdf && !isImage) {
+      setFormError('Invalid file type. Only JPG, JPEG, PNG, WEBP, or PDF certificates are allowed.');
       return;
     }
-    if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+    if (file.size <= 0 || file.size > MAX_CERT_BYTES) {
+      setFormError('File size must be between 1 byte and 10 MB.');
+      return;
+    }
+
+    setDraftFile(file);
+    if (isPdf) {
       setRenderingPdf(true);
       try {
         const rendered = await renderPdfFileToPreview(file);
         setDraftPreview(rendered);
       } catch (err) {
-        setFormError(err?.message || 'Unable to render PDF preview photo.');
+        setFormError(err?.message || 'Unable to render PDF Page-1 preview photo.');
         setDraftPreview(null);
       } finally {
         setRenderingPdf(false);
@@ -318,23 +343,31 @@ export function CertificatesCrudManager({ profile, onApplyChange, onUploadFile, 
     try {
       let fileMeta = {
         fileUrl: form.fileUrl,
-        thumbnailUrl: form.thumbnailUrl,
+        thumbnailUrl:
+          form.thumbnailUrl && !String(form.thumbnailUrl).includes('profile-avatar')
+            ? form.thumbnailUrl
+            : form.fileType === 'image'
+            ? form.fileUrl
+            : null,
         fileType: form.fileType,
         sourceFilename: form.sourceFilename,
       };
 
       if (draftFile) {
+        setUploadStage('Uploading certificate document...');
         const up = await onUploadFile(draftFile, 'certificates');
-        let resolvedThumb = up.fileType === 'image' ? up.fileUrl : form.thumbnailUrl || '';
+        let resolvedThumb = up.fileType === 'image' ? up.fileUrl : null;
 
         if (up.fileType === 'pdf') {
           let previewObj = draftPreview;
           if (!previewObj?.previewFile) {
+            setUploadStage('Generating Page-1 PDF preview...');
             previewObj = await renderPdfFileToPreview(draftFile).catch(() => null);
           }
           if (previewObj?.previewFile) {
+            setUploadStage('Uploading PDF Page-1 preview image...');
             const thumbUp = await onUploadFile(previewObj.previewFile, 'certificates').catch(() => null);
-            resolvedThumb = thumbUp?.fileUrl || previewObj.dataUrl || resolvedThumb;
+            resolvedThumb = thumbUp?.fileUrl || previewObj.dataUrl || null;
           } else if (previewObj?.dataUrl) {
             resolvedThumb = previewObj.dataUrl;
           }
@@ -342,7 +375,7 @@ export function CertificatesCrudManager({ profile, onApplyChange, onUploadFile, 
 
         fileMeta = {
           fileUrl: up.fileUrl,
-          thumbnailUrl: resolvedThumb || '/assets/profile-avatar.jpg',
+          thumbnailUrl: resolvedThumb,
           fileType: up.fileType,
           sourceFilename: up.sourceFilename,
         };
@@ -351,8 +384,10 @@ export function CertificatesCrudManager({ profile, onApplyChange, onUploadFile, 
         return;
       }
 
+      setUploadStage('Saving certificate record...');
+      const uniqueId = editingId || `cert-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       const record = {
-        id: editingId || `cert-${Date.now()}`,
+        id: uniqueId,
         title: form.title.trim(),
         issuer: form.issuer.trim(),
         issueDate: form.issueDate.trim() || new Date().toISOString().slice(0, 10),
@@ -364,7 +399,7 @@ export function CertificatesCrudManager({ profile, onApplyChange, onUploadFile, 
         skills: form.skills.split(',').map((s) => s.trim()).filter(Boolean),
         fileType: fileMeta.fileType,
         fileUrl: fileMeta.fileUrl,
-        thumbnailUrl: fileMeta.thumbnailUrl || '/assets/profile-avatar.jpg',
+        thumbnailUrl: fileMeta.thumbnailUrl || null,
         sourceFilename: fileMeta.sourceFilename,
         needsReview: false,
       };
@@ -383,6 +418,7 @@ export function CertificatesCrudManager({ profile, onApplyChange, onUploadFile, 
       );
       resetForm();
     } catch (err) {
+      setUploadStage('');
       setFormError(err?.message || 'Unable to save certificate.');
     }
   };
@@ -425,23 +461,38 @@ export function CertificatesCrudManager({ profile, onApplyChange, onUploadFile, 
           {editingId && (
             <button type="button" className="sp-btn" onClick={resetForm}>Cancel Edit</button>
           )}
+          {(draftFile || form.fileUrl) && (
+            <button
+              type="button"
+              className="sp-btn"
+              onClick={() => {
+                setDraftFile(null);
+                setDraftPreview(null);
+                setForm((prev) => ({ ...prev, fileUrl: '', thumbnailUrl: '' }));
+              }}
+            >
+              Remove Attached File
+            </button>
+          )}
         </div>
-        {(renderingPdf || draftPreview?.dataUrl) && (
+        {(renderingPdf || uploadStage || draftPreview?.dataUrl) && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 10px', borderRadius: 10, background: '#050b16', border: '1px solid rgba(16, 185, 129, 0.35)' }}>
-            {renderingPdf ? (
-              <span className="sp-font-mono" style={{ fontSize: 11.5, color: '#00f5d4' }}>Rendering PDF Page-1 preview photo...</span>
+            {renderingPdf || uploadStage ? (
+              <span className="sp-font-mono" style={{ fontSize: 11.5, color: '#00f5d4' }}>
+                {uploadStage || 'Rendering PDF Page-1 preview photo...'}
+              </span>
             ) : (
               <>
                 <img
                   src={draftPreview.dataUrl}
                   alt="Uploaded Certificate Preview"
-                  style={{ width: 92, height: 64, objectFit: 'cover', borderRadius: 6, border: '1px solid rgba(0,245,212,0.4)' }}
+                  style={{ width: 96, height: 68, objectFit: 'contain', borderRadius: 6, border: '1px solid rgba(0,245,212,0.4)', background: '#020611' }}
                 />
                 <div style={{ fontSize: 12, color: '#cbd5e1' }}>
                   <div className="sp-font-mono" style={{ fontSize: 10.5, color: '#10b981' }}>
                     CERTIFICATE PREVIEW PHOTO READY
                   </div>
-                  <div>This preview photo displays in Admin, Certificate Museum, 3D Hologram Frames &amp; Viewer.</div>
+                  <div>Displayed independently for this certificate across Admin, Public Vault &amp; 3D Hologram Frames.</div>
                 </div>
               </>
             )}
@@ -463,12 +514,10 @@ export function CertificatesCrudManager({ profile, onApplyChange, onUploadFile, 
 
       <div style={{ display: 'grid', gap: 10, maxHeight: 380, overflowY: 'auto' }}>
         {filtered.map((cert) => (
-          <div key={cert.id} style={{ ...cardStyle, padding: 12, gridTemplateColumns: '68px 1fr auto', alignItems: 'center', gap: 12 }}>
-            <img
-              src={cert.thumbnailUrl || '/assets/profile-avatar.jpg'}
-              alt={cert.title}
-              style={{ width: 68, height: 48, objectFit: 'cover', borderRadius: 6, border: '1px solid rgba(16,185,129,0.35)', background: '#040812' }}
-            />
+          <div key={cert.id} style={{ ...cardStyle, padding: 12, gridTemplateColumns: '76px 1fr auto', alignItems: 'center', gap: 12 }}>
+            <div style={{ width: 76, height: 54, borderRadius: 6, overflow: 'hidden', border: '1px solid rgba(16,185,129,0.35)' }}>
+              <CertificateThumb cert={cert} />
+            </div>
             <div>
               <div className="sp-font-mono" style={{ fontSize: 10.5, color: '#10b981' }}>{cert.category} • {cert.issueDate} • {(cert.fileType || 'img').toUpperCase()}</div>
               <strong style={{ fontSize: 14 }}>{cert.title}</strong>

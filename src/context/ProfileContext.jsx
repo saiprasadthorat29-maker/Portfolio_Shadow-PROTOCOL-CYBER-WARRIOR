@@ -49,6 +49,15 @@ export function createBaselineProfile() {
   };
 }
 
+function sanitizeCertificateRecord(c) {
+  if (!c || typeof c !== 'object') return c;
+  const badThumb = !c.thumbnailUrl || String(c.thumbnailUrl).includes('profile-avatar');
+  return {
+    ...c,
+    thumbnailUrl: badThumb ? (c.fileType === 'image' ? c.fileUrl || null : null) : c.thumbnailUrl,
+  };
+}
+
 function mergeWithDefaults(raw) {
   const base = createBaselineProfile();
   if (!raw || typeof raw !== 'object') return base;
@@ -57,6 +66,9 @@ function mergeWithDefaults(raw) {
     ...raw,
     branding: { ...base.branding, ...(raw.branding || {}) },
     education: { ...base.education, ...(raw.education || {}) },
+    certificates: Array.isArray(raw.certificates)
+      ? raw.certificates.map(sanitizeCertificateRecord)
+      : base.certificates,
     buildings: { ...(raw.buildings || {}) },
     customBuildings: Array.isArray(raw.customBuildings) ? raw.customBuildings : [],
   };

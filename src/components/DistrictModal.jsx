@@ -31,6 +31,7 @@ import {
 } from '../data/portfolioData';
 import { useProfile } from '../context/ProfileContext';
 import OnlineResumePanel from './OnlineResumePanel';
+import CertificateThumb from './CertificateThumb';
 
 export default function DistrictModal({
   district,
@@ -272,8 +273,8 @@ export default function DistrictModal({
               key={cert.id}
               style={{ borderRadius: 12, overflow: 'hidden', border: '1px solid rgba(16, 185, 129, 0.28)', background: 'rgba(10, 17, 32, 0.92)', display: 'flex', flexDirection: 'column' }}
             >
-              <div style={{ height: 155, background: '#040812', position: 'relative', cursor: 'pointer' }} onClick={() => onOpenCert(cert)}>
-                <img src={cert.thumbnailUrl} alt={cert.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              <div style={{ height: 165, background: '#040812', position: 'relative', cursor: 'pointer' }} onClick={() => onOpenCert(cert)}>
+                <CertificateThumb cert={cert} />
                 {cert.needsReview && (
                   <span className="sp-badge" style={{ position: 'absolute', top: 8, right: 8, background: 'rgba(245, 158, 11, 0.9)', color: '#040812', fontWeight: 700 }}>
                     Review OCR

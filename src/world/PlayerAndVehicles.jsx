@@ -7,6 +7,7 @@ import { SkeletonUtils } from 'three-stdlib';
 import { ALL_BUILDINGS, CITY_BOUNDS, DISTRICTS } from '../data/districts';
 import { shadowAudio } from './audioEngine';
 import { buildRiggedCarInstance } from './vehicleRig';
+import RealisticMotorcycle from './RealisticMotorcycle';
 import {
   findBuildingContainingPoint,
   getBuildingDoorWorldPos,
@@ -15,93 +16,6 @@ import {
   stepBuildingDoors,
   triggerInteriorProp,
 } from './buildingRegistry';
-
-function CyberMotorcycle({ frontForkRef, frontWheelRef, rearWheelRef, brakeMatRef }) {
-  const [carbonMap, carbonNorm] = useTexture(['/textures/Carbon.png', '/textures/Carbon_Normal.png']);
-  return (
-    <group>
-      {/* Rear Tire & Rim (rolls around X axle) */}
-      <group position={[0, 0.36, -0.82]} ref={rearWheelRef}>
-        <mesh rotation={[0, 0, Math.PI / 2]} castShadow>
-          <cylinderGeometry args={[0.36, 0.36, 0.24, 24]} />
-          <meshStandardMaterial color="#111827" roughness={0.85} metalness={0.1} />
-        </mesh>
-        <mesh rotation={[0, 0, Math.PI / 2]}>
-          <cylinderGeometry args={[0.23, 0.23, 0.25, 20]} />
-          <meshStandardMaterial color="#475569" metalness={0.85} roughness={0.25} />
-        </mesh>
-        <mesh position={[0.13, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
-          <torusGeometry args={[0.19, 0.015, 8, 20]} />
-          <meshStandardMaterial color="#94a3b8" metalness={0.9} roughness={0.2} />
-        </mesh>
-        {/* Visual spoke marker so rotation is unmistakably clear */}
-        <mesh position={[0, 0, 0]}>
-          <boxGeometry args={[0.26, 0.42, 0.05]} />
-          <meshStandardMaterial color="#0ea5e9" emissive="#00f5d4" emissiveIntensity={0.7} />
-        </mesh>
-      </group>
-
-      {/* Steerable Front Fork & Spinning Front Wheel */}
-      <group position={[0, 0, 0.65]} ref={frontForkRef}>
-        <group position={[0, 0.36, 0.17]} ref={frontWheelRef}>
-          <mesh rotation={[0, 0, Math.PI / 2]} castShadow>
-            <cylinderGeometry args={[0.36, 0.36, 0.22, 24]} />
-            <meshStandardMaterial color="#111827" roughness={0.85} metalness={0.1} />
-          </mesh>
-          <mesh rotation={[0, 0, Math.PI / 2]}>
-            <cylinderGeometry args={[0.23, 0.23, 0.23, 20]} />
-            <meshStandardMaterial color="#475569" metalness={0.85} roughness={0.25} />
-          </mesh>
-          <mesh position={[0.12, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
-            <torusGeometry args={[0.19, 0.015, 8, 20]} />
-            <meshStandardMaterial color="#94a3b8" metalness={0.9} roughness={0.2} />
-          </mesh>
-          <mesh position={[0, 0, 0]}>
-            <boxGeometry args={[0.24, 0.42, 0.05]} />
-            <meshStandardMaterial color="#0ea5e9" emissive="#00f5d4" emissiveIntensity={0.7} />
-          </mesh>
-        </group>
-        {[-0.14, 0.14].map((fx, i) => (
-          <mesh key={i} position={[fx, 0.72, 0]} rotation={[-0.36, 0, 0]} castShadow>
-            <cylinderGeometry args={[0.028, 0.028, 0.76, 10]} />
-            <meshStandardMaterial color="#94a3b8" metalness={0.9} roughness={0.18} />
-          </mesh>
-        ))}
-        <mesh position={[0, 1.04, -0.15]} rotation={[0, 0, Math.PI / 2]}>
-          <cylinderGeometry args={[0.022, 0.022, 0.68, 10]} />
-          <meshStandardMaterial color="#0f172a" metalness={0.85} roughness={0.25} />
-        </mesh>
-      </group>
-
-      <mesh position={[0, 0.66, 0.12]} rotation={[0.12, 0, 0]} castShadow>
-        <boxGeometry args={[0.44, 0.34, 1.35]} />
-        <meshStandardMaterial map={carbonMap} normalMap={carbonNorm} color="#1e293b" metalness={0.65} roughness={0.28} />
-      </mesh>
-      <mesh position={[0, 0.84, 0.35]} rotation={[0.38, 0, 0]} castShadow>
-        <boxGeometry args={[0.42, 0.24, 0.56]} />
-        <meshStandardMaterial color="#0f172a" metalness={0.82} roughness={0.18} />
-      </mesh>
-      <mesh position={[0, 0.8, -0.35]} rotation={[-0.08, 0, 0]} castShadow>
-        <boxGeometry args={[0.32, 0.12, 0.58]} />
-        <meshStandardMaterial color="#18181b" roughness={0.9} />
-      </mesh>
-      {[-0.18, 0.18].map((ex, i) => (
-        <mesh key={i} position={[ex, 0.42, -0.68]} rotation={[Math.PI / 2 - 0.12, 0, 0]}>
-          <cylinderGeometry args={[0.042, 0.05, 0.65, 10]} />
-          <meshStandardMaterial color="#64748b" metalness={0.9} roughness={0.22} />
-        </mesh>
-      ))}
-      <mesh position={[0, 0.82, 0.82]}>
-        <boxGeometry args={[0.24, 0.09, 0.05]} />
-        <meshStandardMaterial color="#e0f2fe" emissive="#00f5d4" emissiveIntensity={1.6} />
-      </mesh>
-      <mesh position={[0, 0.76, -0.78]}>
-        <boxGeometry args={[0.24, 0.07, 0.05]} />
-        <meshStandardMaterial ref={brakeMatRef} color="#ef4444" emissive="#ef4444" emissiveIntensity={0.8} />
-      </mesh>
-    </group>
-  );
-}
 
 export function useNormalizedGLB(url, targetLength) {
   const { scene } = useGLTF(url, '/draco/');
@@ -198,6 +112,11 @@ export default function PlayerAndVehicles({
   const bikeFrontWheelRef = useRef();
   const bikeRearWheelRef = useRef();
   const bikeBrakeMatRef = useRef();
+  const bikeLeftIndMatRef = useRef();
+  const bikeRightIndMatRef = useRef();
+  const bikeHeadMatRef = useRef();
+  const bikeBeamMatRef = useRef();
+  const bikeChassisRef = useRef();
 
   const stateRef = useRef({
     yaw: Math.PI,
@@ -729,6 +648,15 @@ export default function PlayerAndVehicles({
       if (bikeRearWheelRef.current) bikeRearWheelRef.current.rotation.x = s.bikeWheelSpin;
       if (bikeForkRef.current) bikeForkRef.current.rotation.y = s.bikeSteer;
       if (bikeBrakeMatRef.current) bikeBrakeMatRef.current.emissiveIntensity = bikeBraking ? 2.8 : 0.7;
+      if (bikeHeadMatRef.current) bikeHeadMatRef.current.emissiveIntensity = nightAmount > 0.25 ? 2.6 : 1.6;
+      if (bikeBeamMatRef.current) bikeBeamMatRef.current.opacity = nightAmount > 0.2 ? 0.14 + nightAmount * 0.12 : 0.06;
+      const blinkOn = Math.sin(state.clock.elapsedTime * 13) > 0;
+      if (bikeLeftIndMatRef.current) bikeLeftIndMatRef.current.emissiveIntensity = s.bikeSteer > 0.08 && blinkOn ? 2.8 : 0.08;
+      if (bikeRightIndMatRef.current) bikeRightIndMatRef.current.emissiveIntensity = s.bikeSteer < -0.08 && blinkOn ? 2.8 : 0.08;
+      if (bikeChassisRef.current) {
+        const pitch = THREE.MathUtils.clamp((moveForward > 0.08 ? -0.032 : bikeBraking ? 0.045 : 0), -0.05, 0.05);
+        bikeChassisRef.current.rotation.x = THREE.MathUtils.lerp(bikeChassisRef.current.rotation.x, pitch, Math.min(1, dt * 8));
+      }
 
       if (Math.abs(s.bikeSpeed) > 1.5) {
         let diff = s.bikeYaw + Math.PI - s.camYaw;
@@ -956,12 +884,19 @@ export default function PlayerAndVehicles({
         enabledRotations={[false, false, false]}
         linearDamping={2.4}
       >
-        <CuboidCollider args={[0.58, 0.55, 1.18]} position={[0, 0.55, 0]} />
-        <CyberMotorcycle
+        <CuboidCollider args={[0.42, 0.52, 1.15]} position={[0, 0.52, 0]} />
+        <RealisticMotorcycle
+          accent="#00f5d4"
+          bodyColor="#1e293b"
           frontForkRef={bikeForkRef}
           frontWheelRef={bikeFrontWheelRef}
           rearWheelRef={bikeRearWheelRef}
           brakeMatRef={bikeBrakeMatRef}
+          leftIndMatRef={bikeLeftIndMatRef}
+          rightIndMatRef={bikeRightIndMatRef}
+          headMatRef={bikeHeadMatRef}
+          beamMatRef={bikeBeamMatRef}
+          chassisGroupRef={bikeChassisRef}
         />
       </RigidBody>
     </>

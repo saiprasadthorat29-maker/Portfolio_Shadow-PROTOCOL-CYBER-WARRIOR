@@ -204,28 +204,30 @@ function AnimatedDoubleDoor({ building, doorW, doorH, wallT }) {
         <CuboidCollider args={[leafW / 2, doorH / 2, 0.14]} />
       </RigidBody>
 
-      {/* Building-local animated visual door leaves */}
-      <group position={[0, initY, zLocal]}>
-        <group ref={leftMeshRef} position={[initLeftX, 0, 0]}>
-          <mesh>
-            <boxGeometry args={[leafW, doorH - 0.12, 0.1]} />
-            <meshPhysicalMaterial color="#0b243b" metalness={0.45} roughness={0.12} transparent opacity={0.76} />
-          </mesh>
-          <mesh position={[leafW / 2 - 0.06, 0, 0]}>
-            <boxGeometry args={[0.07, doorH - 0.12, 0.14]} />
-            <meshStandardMaterial color={color} emissive={color} emissiveIntensity={1.2} />
-          </mesh>
-        </group>
+      {/* Building-local animated visual door leaves placed in world building space */}
+      <group position={[bx, 0, bz]} rotation={[0, doorYaw, 0]}>
+        <group position={[0, initY, zLocal]}>
+          <group ref={leftMeshRef} position={[initLeftX, 0, 0]}>
+            <mesh>
+              <boxGeometry args={[leafW, doorH - 0.12, 0.1]} />
+              <meshPhysicalMaterial color="#0b243b" metalness={0.45} roughness={0.12} transparent opacity={0.76} />
+            </mesh>
+            <mesh position={[leafW / 2 - 0.06, 0, 0]}>
+              <boxGeometry args={[0.07, doorH - 0.12, 0.14]} />
+              <meshStandardMaterial color={color} emissive={color} emissiveIntensity={1.2} />
+            </mesh>
+          </group>
 
-        <group ref={rightMeshRef} position={[initRightX, 0, 0]}>
-          <mesh>
-            <boxGeometry args={[leafW, doorH - 0.12, 0.1]} />
-            <meshPhysicalMaterial color="#0b243b" metalness={0.45} roughness={0.12} transparent opacity={0.76} />
-          </mesh>
-          <mesh position={[-leafW / 2 + 0.06, 0, 0]}>
-            <boxGeometry args={[0.07, doorH - 0.12, 0.14]} />
-            <meshStandardMaterial color={color} emissive={color} emissiveIntensity={1.2} />
-          </mesh>
+          <group ref={rightMeshRef} position={[initRightX, 0, 0]}>
+            <mesh>
+              <boxGeometry args={[leafW, doorH - 0.12, 0.1]} />
+              <meshPhysicalMaterial color="#0b243b" metalness={0.45} roughness={0.12} transparent opacity={0.76} />
+            </mesh>
+            <mesh position={[-leafW / 2 + 0.06, 0, 0]}>
+              <boxGeometry args={[0.07, doorH - 0.12, 0.14]} />
+              <meshStandardMaterial color={color} emissive={color} emissiveIntensity={1.2} />
+            </mesh>
+          </group>
         </group>
       </group>
     </>

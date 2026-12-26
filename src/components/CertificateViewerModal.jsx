@@ -196,6 +196,14 @@ export default function CertificateViewerModal({ cert, onClose, onChangeCategory
               >
                 <a
                   href={cert.fileUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="sp-btn"
+                >
+                  <ExternalLink size={14} /> View Original
+                </a>
+                <a
+                  href={cert.fileUrl}
                   download={cert.sourceFilename || `${cert.id}.${cert.fileType === 'pdf' ? 'pdf' : 'jpg'}`}
                   className="sp-btn sp-btn-primary"
                 >

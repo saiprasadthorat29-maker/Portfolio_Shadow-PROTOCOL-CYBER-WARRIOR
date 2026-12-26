@@ -230,3 +230,46 @@ export const CITY_TRAFFIC_ROUTES = [
     ]),
   },
 ];
+
+// 3 Continuous AI Autonomous Motorcycle Routes (strictly 2-wheel motorcycles cruising city avenues)
+export const CITY_BIKE_ROUTES = [
+  {
+    id: 'ai-bike-central',
+    accent: '#00f5d4',
+    bodyColor: '#1e293b',
+    baseSpeed: 14.5,
+    startDist: 22,
+    loop: buildRoundedClosedLoop([
+      [-4.2, -45],
+      [-4.2, 45],
+      [4.2, 45],
+      [4.2, -45],
+    ]),
+  },
+  {
+    id: 'ai-bike-west',
+    accent: '#38bdf8',
+    bodyColor: '#0f172a',
+    baseSpeed: 15.2,
+    startDist: 64,
+    loop: buildRoundedClosedLoop([
+      [-48, -96],
+      [-48, 45],
+      [-42, 45],
+      [-42, -96],
+    ]),
+  },
+  {
+    id: 'ai-bike-east',
+    accent: '#f59e0b',
+    bodyColor: '#1e293b',
+    baseSpeed: 14.8,
+    startDist: 18,
+    loop: buildRoundedClosedLoop([
+      [42, -45],
+      [42, 96],
+      [48, 96],
+      [48, -45],
+    ]),
+  },
+];

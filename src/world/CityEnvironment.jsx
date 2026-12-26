@@ -6,10 +6,13 @@ import { CuboidCollider, RigidBody } from '@react-three/rapier';
 import { SkeletonUtils } from 'three-stdlib';
 import ArchitecturalBuildings, { InstancedCityFurniture } from './ArchitecturalBuildings';
 import { CityRobots } from './CityRobots';
+import RealisticMotorcycle from './RealisticMotorcycle';
+import { renderPdfUrlToDataUrl } from '../utils/pdfPreview';
 import { ALL_BUILDINGS } from '../data/districts';
 import { QUALITY_PRESETS } from './qualityConfig';
 import { buildRiggedCarInstance, buildVariantVehicleInstance } from './vehicleRig';
 import {
+  CITY_BIKE_ROUTES,
   CITY_TRAFFIC_ROUTES,
   INTERSECTIONS,
   SIGNAL_CYCLE,
@@ -228,9 +231,12 @@ function CertHologramFrame({ cert, posX, posZ, onRegisterMeta }) {
   useEffect(() => {
     onRegisterMeta?.(cert, posX, posZ);
     let cancelled = false;
-    if (cert.thumbnailUrl) {
+    const isValidThumb = cert.thumbnailUrl && !String(cert.thumbnailUrl).includes('profile-avatar');
+    const sourceUrl = isValidThumb ? cert.thumbnailUrl : cert.fileType === 'image' ? cert.fileUrl : null;
+
+    const loadImg = (url) => {
       sharedThumbLoader.load(
-        cert.thumbnailUrl,
+        url,
         (tex) => {
           if (cancelled) {
             tex.dispose();
@@ -244,6 +250,16 @@ function CertHologramFrame({ cert, posX, posZ, onRegisterMeta }) {
         undefined,
         () => {}
       );
+    };
+
+    if (sourceUrl) {
+      loadImg(sourceUrl);
+    } else if (cert.fileType === 'pdf' && cert.fileUrl) {
+      renderPdfUrlToDataUrl(cert.fileUrl)
+        .then((dataUrl) => {
+          if (!cancelled && dataUrl) loadImg(dataUrl);
+        })
+        .catch(() => {});
     }
     return () => {
       cancelled = true;
@@ -346,7 +362,41 @@ function CityVehicleFleet({
     [carGltf, qualityPreset.shadows, qualityPreset.trafficCount]
   );
 
-  useFrame((_, rawDt) => {
+  const bikeGroupRefs = useRef([]);
+  const bikeAnimRefs = useRef(
+    CITY_BIKE_ROUTES.map(() => ({
+      frontForkRef: { current: null },
+      frontWheelRef: { current: null },
+      rearWheelRef: { current: null },
+      brakeMatRef: { current: null },
+      leftIndMatRef: { current: null },
+      rightIndMatRef: { current: null },
+      headMatRef: { current: null },
+      beamMatRef: { current: null },
+      chassisGroupRef: { current: null },
+      spin: 0,
+      steer: 0,
+      lean: 0,
+    }))
+  );
+
+  const bikeAgents = useMemo(
+    () =>
+      CITY_BIKE_ROUTES.map((route) => {
+        const initSample = sampleLoopAtDistance(route.loop, route.startDist);
+        return {
+          route,
+          s: route.startDist,
+          speed: route.baseSpeed * 0.75,
+          x: initSample.x,
+          z: initSample.z,
+          yaw: initSample.yaw,
+        };
+      }),
+    []
+  );
+
+  useFrame((state, rawDt) => {
     const dt = Math.min(rawDt, 0.05);
     const radarTraffic = [];
     const pNow = playerPosRef?.current;
@@ -382,7 +432,6 @@ function CityVehicleFleet({
             braking = true;
             break;
           }
-          // Intersection box clearance check: avoid entering if cross-traffic vehicle is still inside junction
           for (let j = 0; j < trafficAgents.length; j++) {
             if (i === j) continue;
             const other = trafficAgents[j];
@@ -398,7 +447,7 @@ function CityVehicleFleet({
         }
       }
 
-      // B. Forward Car-to-Car Convoy & Gap Maintenance
+      // B. Forward Car-to-Car & Bike Convoy Spacing
       for (let j = 0; j < trafficAgents.length; j++) {
         if (i === j) continue;
         const other = trafficAgents[j];
@@ -424,7 +473,7 @@ function CityVehicleFleet({
         }
       }
 
-      // C. Player, Player Vehicles & Crosswalk Pedestrian Avoidance
+      // C. Player, Player Vehicles, AI Bikes, Pedestrians & Robots Avoidance
       const checkObstacle = (ox, oz, stopDist, slowDist) => {
         const dx = ox - sample.x;
         const dz = oz - sample.z;
@@ -447,6 +496,7 @@ function CityVehicleFleet({
       if (pNow && !pv?.inVehicle) checkObstacle(pNow.x, pNow.z, 6.2, 11.5);
       if (pv?.carPos) checkObstacle(pv.carPos.x, pv.carPos.z, 7.2, 13.0);
       if (pv?.bikePos) checkObstacle(pv.bikePos.x, pv.bikePos.z, 6.8, 12.0);
+      for (const bk of bikeAgents) checkObstacle(bk.x, bk.z, 6.4, 11.5);
       for (const ped of peds) {
         if (ped) checkObstacle(ped.x, ped.z, 6.0, 10.5);
       }
@@ -470,7 +520,6 @@ function CityVehicleFleet({
       group.position.set(car.x, 0, car.z);
       group.rotation.y = car.yaw;
 
-      // Steering front wheels naturally into corners + spinning all 4 wheels by speed + suspension pitch/roll
       const cornerSteer = Math.max(-0.45, Math.min(0.45, nextPose.turnDelta * 2.1));
       car.rig.updateRig(dt, {
         speed: car.speed,
@@ -483,6 +532,98 @@ function CityVehicleFleet({
       radarTraffic.push(posSnap);
       if (trafficPositionsRef?.current) {
         trafficPositionsRef.current[i] = posSnap;
+      }
+    }
+
+    // 2. Automatic Two-Wheel AI City Motorcycles (continuous routes, smooth lean, 2-wheel spin, indicators & avoidance)
+    const blinkOn = Math.sin(state.clock.elapsedTime * 13) > 0;
+    for (let bIdx = 0; bIdx < bikeAgents.length; bIdx++) {
+      const bk = bikeAgents[bIdx];
+      const bGroup = bikeGroupRefs.current[bIdx];
+      const rigRefs = bikeAnimRefs.current[bIdx];
+      if (!bGroup || !rigRefs) continue;
+
+      const sample = sampleLoopAtDistance(bk.route.loop, bk.s);
+      const fwdX = Math.sin(sample.yaw);
+      const fwdZ = Math.cos(sample.yaw);
+
+      let targetSpeed = sample.isCorner ? Math.min(bk.route.baseSpeed, 8.8) : bk.route.baseSpeed;
+      let braking = false;
+
+      const moveAxis = Math.abs(fwdZ) >= Math.abs(fwdX) ? 'z' : 'x';
+      const axisRed = isAxisRed(signalPhase, moveAxis);
+      for (const inter of INTERSECTIONS) {
+        const dx = inter.x - sample.x;
+        const dz = inter.z - sample.z;
+        const dot = dx * fwdX + dz * fwdZ;
+        const lat = Math.abs(-fwdZ * dx + fwdX * dz);
+        if (dot > 6.5 && dot < 11.8 && lat < 5.5 && axisRed) {
+          targetSpeed = 0;
+          braking = true;
+          break;
+        }
+      }
+
+      const checkBikeObs = (ox, oz, stopD, slowD) => {
+        const dx = ox - sample.x;
+        const dz = oz - sample.z;
+        const dot = dx * fwdX + dz * fwdZ;
+        const lat = Math.abs(-fwdZ * dx + fwdX * dz);
+        if (dot > 0.5 && dot < slowD && lat < 2.2) {
+          if (dot < stopD) {
+            targetSpeed = 0;
+            braking = true;
+          } else {
+            const cap = bk.route.baseSpeed * ((dot - stopD) / (slowD - stopD)) * 0.65;
+            if (cap < targetSpeed) {
+              targetSpeed = cap;
+              braking = true;
+            }
+          }
+        }
+      };
+
+      for (const car of trafficAgents) checkBikeObs(car.x, car.z, 6.4, 12.0);
+      for (let k = 0; k < bikeAgents.length; k++) {
+        if (k !== bIdx) checkBikeObs(bikeAgents[k].x, bikeAgents[k].z, 5.5, 10.0);
+      }
+      if (pNow && !pv?.inVehicle) checkBikeObs(pNow.x, pNow.z, 5.8, 10.5);
+      if (pv?.carPos) checkBikeObs(pv.carPos.x, pv.carPos.z, 6.4, 12.0);
+      if (pv?.bikePos) checkBikeObs(pv.bikePos.x, pv.bikePos.z, 5.8, 10.5);
+      for (const ped of peds) if (ped) checkBikeObs(ped.x, ped.z, 5.4, 9.5);
+      for (const rob of robots) if (rob) checkBikeObs(rob.x, rob.z, 5.4, 9.5);
+
+      if (bk.speed < targetSpeed) bk.speed = Math.min(targetSpeed, bk.speed + 8.5 * dt);
+      else if (bk.speed > targetSpeed) bk.speed = Math.max(targetSpeed, bk.speed - 19 * dt);
+
+      bk.s = (bk.s + bk.speed * dt) % bk.route.loop.totalLen;
+      const nextPose = sampleLoopAtDistance(bk.route.loop, bk.s);
+      bk.x = nextPose.x;
+      bk.z = nextPose.z;
+      bk.yaw = nextPose.yaw;
+
+      const targetSteer = Math.max(-0.42, Math.min(0.42, nextPose.turnDelta * 2.2));
+      const targetLean = THREE.MathUtils.clamp(-targetSteer * (bk.speed / 13) * 0.42, -0.22, 0.22);
+      rigRefs.steer = THREE.MathUtils.lerp(rigRefs.steer, targetSteer, Math.min(1, dt * 10));
+      rigRefs.lean = THREE.MathUtils.lerp(rigRefs.lean, targetLean, Math.min(1, dt * 8));
+      rigRefs.spin = (rigRefs.spin + (bk.speed / 0.36) * dt) % (Math.PI * 200);
+
+      bGroup.position.set(bk.x, 0, bk.z);
+      bGroup.rotation.set(0, bk.yaw, rigRefs.lean, 'YXZ');
+
+      if (rigRefs.frontWheelRef.current) rigRefs.frontWheelRef.current.rotation.x = rigRefs.spin;
+      if (rigRefs.rearWheelRef.current) rigRefs.rearWheelRef.current.rotation.x = rigRefs.spin;
+      if (rigRefs.frontForkRef.current) rigRefs.frontForkRef.current.rotation.y = rigRefs.steer;
+      if (rigRefs.brakeMatRef.current) rigRefs.brakeMatRef.current.emissiveIntensity = braking || bk.speed < 0.25 ? 2.8 : 0.7;
+      if (rigRefs.headMatRef.current) rigRefs.headMatRef.current.emissiveIntensity = nightAmount > 0.25 ? 2.6 : 1.6;
+      if (rigRefs.beamMatRef.current) rigRefs.beamMatRef.current.opacity = nightAmount > 0.2 ? 0.14 + nightAmount * 0.12 : 0.06;
+      if (rigRefs.leftIndMatRef.current) rigRefs.leftIndMatRef.current.emissiveIntensity = targetSteer > 0.12 && blinkOn ? 2.8 : 0.08;
+      if (rigRefs.rightIndMatRef.current) rigRefs.rightIndMatRef.current.emissiveIntensity = targetSteer < -0.12 && blinkOn ? 2.8 : 0.08;
+
+      const bSnap = { x: bk.x, z: bk.z };
+      radarTraffic.push(bSnap);
+      if (trafficPositionsRef?.current) {
+        trafficPositionsRef.current[trafficAgents.length + bIdx] = bSnap;
       }
     }
 
@@ -509,6 +650,31 @@ function CityVehicleFleet({
           }}
         >
           <primitive object={agent.rig.root} />
+        </group>
+      ))}
+      {bikeAgents.map((agent, idx) => (
+        <group
+          key={agent.route.id}
+          ref={(el) => {
+            bikeGroupRefs.current[idx] = el;
+          }}
+          position={[agent.x, 0, agent.z]}
+          rotation={[0, agent.yaw, 0]}
+        >
+          <RealisticMotorcycle
+            accent={agent.route.accent}
+            bodyColor={agent.route.bodyColor}
+            frontForkRef={bikeAnimRefs.current[idx].frontForkRef}
+            frontWheelRef={bikeAnimRefs.current[idx].frontWheelRef}
+            rearWheelRef={bikeAnimRefs.current[idx].rearWheelRef}
+            brakeMatRef={bikeAnimRefs.current[idx].brakeMatRef}
+            leftIndMatRef={bikeAnimRefs.current[idx].leftIndMatRef}
+            rightIndMatRef={bikeAnimRefs.current[idx].rightIndMatRef}
+            headMatRef={bikeAnimRefs.current[idx].headMatRef}
+            beamMatRef={bikeAnimRefs.current[idx].beamMatRef}
+            chassisGroupRef={bikeAnimRefs.current[idx].chassisGroupRef}
+            withRider
+          />
         </group>
       ))}
     </>
@@ -773,15 +939,15 @@ const CityEnvironment = memo(function CityEnvironment({
           <group position={[0, 0, -10]}>
             <mesh position={[0, 0.35, 0]} castShadow receiveShadow>
               <cylinderGeometry args={[3.4, 3.8, 0.7, 12]} />
-              <meshStandardMaterial color="#1e293b" metalness={0.55} roughness={0.38} />
+              <meshStandardMaterial color="#3b4d6b" metalness={0.42} roughness={0.38} />
             </mesh>
             <mesh position={[0, 0.76, 0]} rotation={[-Math.PI / 2, 0, 0]}>
               <circleGeometry args={[2.7, 24]} />
-              <meshPhysicalMaterial color="#0284c7" roughness={0.12} metalness={0.2} clearcoat={0.9} />
+              <meshPhysicalMaterial color="#0ea5e9" emissive="#0284c7" emissiveIntensity={0.22} roughness={0.14} metalness={0.2} clearcoat={0.9} />
             </mesh>
             <mesh position={[0, 3.8, 0]} castShadow>
               <cylinderGeometry args={[0.35, 0.9, 6.2, 6]} />
-              <meshStandardMaterial map={carbonMap} normalMap={carbonNorm} color="#0f172a" metalness={0.7} roughness={0.25} />
+              <meshStandardMaterial map={carbonMap} normalMap={carbonNorm} color="#475569" emissive="#0ea5e9" emissiveIntensity={0.16} metalness={0.42} roughness={0.32} />
             </mesh>
             <mesh position={[0, 7.3, 0]}>
               <octahedronGeometry args={[0.68, 0]} />

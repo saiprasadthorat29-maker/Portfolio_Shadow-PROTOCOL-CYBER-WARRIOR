@@ -22,6 +22,7 @@ import {
 import { useProfile } from '../context/ProfileContext';
 import { downloadGeneratedResumePdf } from '../utils/resumePdfGenerator';
 import OnlineResumePanel from './OnlineResumePanel';
+import CertificateThumb from './CertificateThumb';
 
 export default function RecruiterModeView({
   certificates: certificatesProp,
@@ -387,7 +388,9 @@ export default function RecruiterModeView({
                 className="sp-glass"
                 style={{ borderRadius: 12, overflow: 'hidden', cursor: 'pointer', display: 'flex', flexDirection: 'column' }}
               >
-                <img src={cert.thumbnailUrl} alt={cert.title} style={{ width: '100%', height: 145, objectFit: 'cover' }} />
+                <div style={{ height: 155, width: '100%', background: '#040812' }}>
+                  <CertificateThumb cert={cert} />
+                </div>
                 <div style={{ padding: 13 }}>
                   <div className="sp-font-mono" style={{ fontSize: 10, color: '#00f5d4' }}>{cert.category}</div>
                   <div style={{ fontWeight: 700, fontSize: 14, marginTop: 4 }}>{cert.title}</div>
