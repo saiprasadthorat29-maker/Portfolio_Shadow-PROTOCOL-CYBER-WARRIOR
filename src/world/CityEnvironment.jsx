@@ -1,11 +1,12 @@
-import React, { Suspense, useEffect, useMemo, useRef } from 'react';
+import React, { Suspense, memo, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { useFrame, useLoader } from '@react-three/fiber';
+import { useFrame } from '@react-three/fiber';
 import { Environment, Lightformer, Sky, Stars, useAnimations, useGLTF, useTexture } from '@react-three/drei';
 import { CuboidCollider, RigidBody } from '@react-three/rapier';
 import { SkeletonUtils } from 'three-stdlib';
 import ArchitecturalBuildings, { InstancedCityFurniture } from './ArchitecturalBuildings';
 import { ALL_BUILDINGS } from '../data/districts';
+import { QUALITY_PRESETS } from './qualityConfig';
 import {
   createBillboardTexture,
   createCertLabelTexture,
@@ -75,13 +76,13 @@ function TrafficSignal({ position, rotationY = 0, phase, ewAxis = false }) {
 }
 
 // Stateful NPC Pedestrian (walks sidewalk segments, pauses at corners, blends walk/idle animations, yields near player)
-function StatefulPedestrian({ startPos, axis = 'z', min, max, speed = 1.75, tint = '#38bdf8', playerPosRef }) {
-  const gltf = useGLTF('/models/Xbot.glb');
+function StatefulPedestrian({ startPos, axis = 'z', min, max, speed = 1.75, tint = '#38bdf8', playerPosRef, shadows }) {
+  const gltf = useGLTF('/models/Xbot.glb', '/draco/');
   const npcScene = useMemo(() => {
     const cloned = SkeletonUtils.clone(gltf.scene);
     cloned.traverse((obj) => {
       if (obj.isMesh) {
-        obj.castShadow = true;
+        obj.castShadow = shadows;
         if (obj.material) {
           obj.material = obj.material.clone();
           if ((obj.material.name || '').toLowerCase().includes('joints')) {
@@ -95,7 +96,7 @@ function StatefulPedestrian({ startPos, axis = 'z', min, max, speed = 1.75, tint
       }
     });
     return cloned;
-  }, [gltf, tint]);
+  }, [gltf, tint, shadows]);
 
   const ref = useRef();
   const { actions } = useAnimations(gltf.animations, ref);
@@ -166,14 +167,36 @@ function StatefulPedestrian({ startPos, axis = 'z', min, max, speed = 1.75, tint
   return <primitive ref={ref} object={npcScene} position={startPos} />;
 }
 
+const sharedThumbLoader = new THREE.TextureLoader();
+
 function CertHologramFrame({ cert, posX, posZ, onRegisterMeta }) {
-  const thumbTex = useLoader(THREE.TextureLoader, cert.thumbnailUrl);
+  const [thumbTex, setThumbTex] = useState(null);
   const labelTex = useMemo(() => createCertLabelTexture(cert.title, cert.issuer), [cert]);
 
   useEffect(() => {
-    thumbTex.colorSpace = THREE.SRGBColorSpace;
     onRegisterMeta?.(cert, posX, posZ);
-  }, [cert, posX, posZ, thumbTex, onRegisterMeta]);
+    let cancelled = false;
+    if (cert.thumbnailUrl) {
+      sharedThumbLoader.load(
+        cert.thumbnailUrl,
+        (tex) => {
+          if (cancelled) {
+            tex.dispose();
+            return;
+          }
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.generateMipmaps = false;
+          tex.minFilter = THREE.LinearFilter;
+          setThumbTex(tex);
+        },
+        undefined,
+        () => {}
+      );
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [cert, posX, posZ, onRegisterMeta]);
 
   return (
     <group position={[posX, 0, posZ]}>
@@ -187,11 +210,11 @@ function CertHologramFrame({ cert, posX, posZ, onRegisterMeta }) {
       </mesh>
       <mesh position={[0, 2.05, 0.05]}>
         <planeGeometry args={[2.98, 2.0]} />
-        <meshBasicMaterial map={thumbTex} />
+        {thumbTex ? <meshBasicMaterial map={thumbTex} /> : <meshStandardMaterial color="#062834" emissive="#0ea5e9" emissiveIntensity={0.35} />}
       </mesh>
       <mesh position={[0, 2.05, -0.05]} rotation={[0, Math.PI, 0]}>
         <planeGeometry args={[2.98, 2.0]} />
-        <meshBasicMaterial map={thumbTex} />
+        {thumbTex ? <meshBasicMaterial map={thumbTex} /> : <meshStandardMaterial color="#062834" emissive="#0ea5e9" emissiveIntensity={0.35} />}
       </mesh>
       <mesh position={[0, 0.9, 0.14]}>
         <planeGeometry args={[2.9, 0.72]} />
@@ -201,19 +224,147 @@ function CertHologramFrame({ cert, posX, posZ, onRegisterMeta }) {
   );
 }
 
-export default function CityEnvironment({
+// Progressively streamed vehicles (never blocks initial city spawn on slow connections)
+function CityVehicleFleet({ qualityPreset, playerPosRef, signalPhase, onTrafficTelemetry }) {
+  const carGltf = useGLTF('/models/CarConcept.glb', '/draco/');
+  const trafficCarsRef = useRef([]);
+  const radarTimerRef = useRef(0);
+
+  const makeCarClone = useMemo(() => {
+    return (paintHex) => {
+      const cloned = SkeletonUtils.clone(carGltf.scene);
+      cloned.traverse((obj) => {
+        if (obj.isMesh) {
+          obj.castShadow = qualityPreset.shadows;
+          obj.receiveShadow = qualityPreset.shadows;
+          if (paintHex && obj.material && !(obj.material.name || '').toLowerCase().includes('glass')) {
+            obj.material = obj.material.clone();
+            if ((obj.material.name || '').toLowerCase().includes('mechanical')) {
+              obj.material.color = new THREE.Color(paintHex);
+            }
+          }
+        }
+      });
+      const box = new THREE.Box3().setFromObject(cloned);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      const scale = 4.4 / (Math.max(size.x, size.z) || 1);
+      cloned.scale.setScalar(scale);
+      const sBox = new THREE.Box3().setFromObject(cloned);
+      const c = new THREE.Vector3();
+      sBox.getCenter(c);
+      cloned.position.set(-c.x, -sBox.min.y, -c.z);
+      return cloned;
+    };
+  }, [carGltf, qualityPreset.shadows]);
+
+  const parkedCars = useMemo(
+    () => [
+      { model: makeCarClone('#1e293b'), pos: [-16, 0, -6.5], yaw: Math.PI / 2 },
+      { model: makeCarClone('#334155'), pos: [16, 0, -6.5], yaw: -Math.PI / 2 },
+      { model: makeCarClone('#0f172a'), pos: [-38, 0, 14], yaw: 0 },
+      { model: makeCarClone('#475569'), pos: [38, 0, -14], yaw: Math.PI },
+    ],
+    [makeCarClone]
+  );
+
+  const trafficConfigs = useMemo(
+    () =>
+      [
+        { model: makeCarClone('#0ea5e9'), axis: 'z', lane: 3.1, pos: -65, dir: 1, speed: 12, min: -92, max: 92 },
+        { model: makeCarClone('#1e293b'), axis: 'z', lane: -3.1, pos: 60, dir: -1, speed: 13, min: -92, max: 92 },
+        { model: makeCarClone('#475569'), axis: 'z', lane: 48.1, pos: -40, dir: 1, speed: 11, min: -92, max: 92 },
+        { model: makeCarClone('#334155'), axis: 'x', lane: -48.1, pos: -70, dir: 1, speed: 12, min: -92, max: 92 },
+        { model: makeCarClone('#0284c7'), axis: 'x', lane: 41.9, pos: 65, dir: -1, speed: 13, min: -92, max: 92 },
+        { model: makeCarClone('#0f172a'), axis: 'x', lane: -3.1, pos: 30, dir: -1, speed: 11.5, min: -92, max: 92 },
+      ].slice(0, qualityPreset.trafficCount),
+    [makeCarClone, qualityPreset.trafficCount]
+  );
+
+  useFrame((_, rawDt) => {
+    const dt = Math.min(rawDt, 0.05);
+    const radarTraffic = [];
+    const pNow = playerPosRef?.current;
+
+    trafficConfigs.forEach((tc, idx) => {
+      const group = trafficCarsRef.current[idx];
+      if (!group) return;
+      const redForAxis =
+        (tc.axis === 'z' && signalPhase >= 2) || (tc.axis === 'x' && signalPhase < 2);
+      const nearStopLine = Math.abs(tc.pos) > 8 && Math.abs(tc.pos) < 15;
+      const movingIntoCenter = tc.pos * tc.dir < 0;
+
+      let playerBlocking = false;
+      if (pNow) {
+        if (tc.axis === 'z') {
+          const dz = (pNow.z - tc.pos) * tc.dir;
+          if (dz > 0 && dz < 8.5 && Math.abs(pNow.x - tc.lane) < 2.3) playerBlocking = true;
+        } else {
+          const dx = (pNow.x - tc.pos) * tc.dir;
+          if (dx > 0 && dx < 8.5 && Math.abs(pNow.z - tc.lane) < 2.3) playerBlocking = true;
+        }
+      }
+
+      const speedNow =
+        playerBlocking || (redForAxis && nearStopLine && movingIntoCenter) ? 0 : tc.speed;
+
+      tc.pos += tc.dir * speedNow * dt;
+      if (tc.pos > tc.max) tc.pos = tc.min;
+      if (tc.pos < tc.min) tc.pos = tc.max;
+
+      if (tc.axis === 'z') {
+        group.position.set(tc.lane, 0, tc.pos);
+        group.rotation.y = tc.dir > 0 ? 0 : Math.PI;
+        radarTraffic.push({ x: tc.lane, z: tc.pos });
+      } else {
+        group.position.set(tc.pos, 0, tc.lane);
+        group.rotation.y = tc.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+        radarTraffic.push({ x: tc.pos, z: tc.lane });
+      }
+    });
+
+    radarTimerRef.current += dt;
+    if (radarTimerRef.current >= 0.25) {
+      radarTimerRef.current = 0;
+      onTrafficTelemetry?.(radarTraffic);
+    }
+  });
+
+  return (
+    <>
+      {parkedCars.map((pc, idx) => (
+        <RigidBody key={idx} type="fixed" position={pc.pos} rotation={[0, pc.yaw, 0]}>
+          <CuboidCollider args={[1.05, 0.65, 2.2]} position={[0, 0.65, 0]} />
+          <primitive object={pc.model} />
+        </RigidBody>
+      ))}
+      {trafficConfigs.map((tc, idx) => (
+        <group
+          key={idx}
+          ref={(el) => {
+            trafficCarsRef.current[idx] = el;
+          }}
+        >
+          <primitive object={tc.model} />
+        </group>
+      ))}
+    </>
+  );
+}
+
+const CityEnvironment = memo(function CityEnvironment({
   certificates,
   activeFloorCategory,
   allBuildings = ALL_BUILDINGS,
   timeMode,
   graphicsQuality = 'high',
+  qualityPreset = QUALITY_PRESETS.high,
   playerPosRef,
   onRegisterCertMeta,
   onClearCertMeta,
   onTrafficTelemetry,
   onClockTick,
 }) {
-  const carGltf = useGLTF('/models/CarConcept.glb');
 
   const [brickMap, brickBump, brickRough, carbonMap, carbonNorm] = useTexture([
     '/textures/brick_diffuse.jpg',
@@ -237,6 +388,11 @@ export default function CityEnvironment({
   const roadH = useMemo(() => createRoadTextures(true), []);
   const sidewalkTex = useMemo(() => createSidewalkTexture(), []);
 
+  useEffect(() => {
+    roadV.map.anisotropy = qualityPreset.anisotropy;
+    roadH.map.anisotropy = qualityPreset.anisotropy;
+  }, [roadV, roadH, qualityPreset.anisotropy]);
+
   const timeRef = useRef(15.5);
   const sunLightRef = useRef();
   const hemiLightRef = useRef();
@@ -245,57 +401,6 @@ export default function CityEnvironment({
   const [nightAmountState, setNightAmountState] = React.useState(0.15);
   const [signalPhase, setSignalPhase] = React.useState(0);
   const signalTimerRef = useRef(0);
-
-  const makeCarClone = useMemo(() => {
-    return (paintHex) => {
-      const cloned = SkeletonUtils.clone(carGltf.scene);
-      cloned.traverse((obj) => {
-        if (obj.isMesh) {
-          obj.castShadow = true;
-          obj.receiveShadow = true;
-          if (paintHex && obj.material && !(obj.material.name || '').toLowerCase().includes('glass')) {
-            obj.material = obj.material.clone();
-            if ((obj.material.name || '').toLowerCase().includes('mechanical')) {
-              obj.material.color = new THREE.Color(paintHex);
-            }
-          }
-        }
-      });
-      const box = new THREE.Box3().setFromObject(cloned);
-      const size = new THREE.Vector3();
-      box.getSize(size);
-      const scale = 4.4 / (Math.max(size.x, size.z) || 1);
-      cloned.scale.setScalar(scale);
-      const sBox = new THREE.Box3().setFromObject(cloned);
-      const c = new THREE.Vector3();
-      sBox.getCenter(c);
-      cloned.position.set(-c.x, -sBox.min.y, -c.z);
-      return cloned;
-    };
-  }, [carGltf]);
-
-  const parkedCars = useMemo(
-    () => [
-      { model: makeCarClone('#1e293b'), pos: [-16, 0, -6.5], yaw: Math.PI / 2 },
-      { model: makeCarClone('#334155'), pos: [16, 0, -6.5], yaw: -Math.PI / 2 },
-      { model: makeCarClone('#0f172a'), pos: [-38, 0, 14], yaw: 0 },
-      { model: makeCarClone('#475569'), pos: [38, 0, -14], yaw: Math.PI },
-    ],
-    [makeCarClone]
-  );
-
-  const trafficCarsRef = useRef([]);
-  const trafficConfigs = useMemo(
-    () => [
-      { model: makeCarClone('#0ea5e9'), axis: 'z', lane: 3.1, pos: -65, dir: 1, speed: 12, min: -92, max: 92 },
-      { model: makeCarClone('#1e293b'), axis: 'z', lane: -3.1, pos: 60, dir: -1, speed: 13, min: -92, max: 92 },
-      { model: makeCarClone('#475569'), axis: 'z', lane: 48.1, pos: -40, dir: 1, speed: 11, min: -92, max: 92 },
-      { model: makeCarClone('#334155'), axis: 'x', lane: -48.1, pos: -70, dir: 1, speed: 12, min: -92, max: 92 },
-      { model: makeCarClone('#0284c7'), axis: 'x', lane: 41.9, pos: 65, dir: -1, speed: 13, min: -92, max: 92 },
-      { model: makeCarClone('#0f172a'), axis: 'x', lane: -3.1, pos: 30, dir: -1, speed: 11.5, min: -92, max: 92 },
-    ],
-    [makeCarClone]
-  );
 
   const billboards = useMemo(
     () => [
@@ -374,56 +479,11 @@ export default function CityEnvironment({
       signalTimerRef.current = 0;
       setSignalPhase((p) => (p + 1) % 4);
     }
-
-    // Smart obstacle-aware Traffic AI (obeys red lights AND brakes if player/vehicle is ahead in lane)
-    const radarTraffic = [];
-    const pNow = playerPosRef?.current;
-    trafficConfigs.forEach((tc, idx) => {
-      const group = trafficCarsRef.current[idx];
-      if (!group) return;
-      const redForAxis =
-        (tc.axis === 'z' && signalPhase >= 2) || (tc.axis === 'x' && signalPhase < 2);
-      const nearStopLine = Math.abs(tc.pos) > 8 && Math.abs(tc.pos) < 15;
-      const movingIntoCenter = tc.pos * tc.dir < 0;
-
-      // Check player / player vehicle obstacle directly ahead within 8m
-      let playerBlocking = false;
-      if (pNow) {
-        if (tc.axis === 'z') {
-          const dz = (pNow.z - tc.pos) * tc.dir;
-          if (dz > 0 && dz < 8.5 && Math.abs(pNow.x - tc.lane) < 2.3) playerBlocking = true;
-        } else {
-          const dx = (pNow.x - tc.pos) * tc.dir;
-          if (dx > 0 && dx < 8.5 && Math.abs(pNow.z - tc.lane) < 2.3) playerBlocking = true;
-        }
-      }
-
-      const speedNow =
-        playerBlocking || (redForAxis && nearStopLine && movingIntoCenter) ? 0 : tc.speed;
-
-      tc.pos += tc.dir * speedNow * dt;
-      if (tc.pos > tc.max) tc.pos = tc.min;
-      if (tc.pos < tc.min) tc.pos = tc.max;
-
-      if (tc.axis === 'z') {
-        group.position.set(tc.lane, 0, tc.pos);
-        group.rotation.y = tc.dir > 0 ? 0 : Math.PI;
-        radarTraffic.push({ x: tc.lane, z: tc.pos });
-      } else {
-        group.position.set(tc.pos, 0, tc.lane);
-        group.rotation.y = tc.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
-        radarTraffic.push({ x: tc.pos, z: tc.lane });
-      }
-    });
-
-    if (Math.floor(state.clock.elapsedTime * 10) % 2 === 0) {
-      onTrafficTelemetry?.(radarTraffic);
-    }
   });
 
   return (
     <>
-      <fog ref={fogRef} attach="fog" args={['#9ab8d3', 55, 225]} />
+      <fog ref={fogRef} attach="fog" args={['#9ab8d3', 55, graphicsQuality === 'low' ? 165 : 225]} />
 
       <Sky
         distance={450000}
@@ -432,10 +492,10 @@ export default function CityEnvironment({
         azimuth={0.25}
       />
       {nightAmountState > 0.25 && (
-        <Stars radius={160} depth={60} count={1800} factor={4} saturation={0.3} fade />
+        <Stars radius={160} depth={60} count={qualityPreset.starsCount} factor={4} saturation={0.3} fade />
       )}
-      {graphicsQuality !== 'performance' && (
-        <Environment resolution={128}>
+      {qualityPreset.envResolution > 0 && (
+        <Environment resolution={qualityPreset.envResolution}>
           <Lightformer form="rect" intensity={nightAmountState > 0.5 ? 0.65 : 1.8} color="#bae6fd" scale={[24, 8, 1]} position={[0, 18, 0]} rotation={[Math.PI / 2, 0, 0]} />
           <Lightformer form="rect" intensity={nightAmountState > 0.5 ? 1.1 : 0.9} color="#00f5d4" scale={[18, 6, 1]} position={[-25, 10, -25]} rotation={[0, Math.PI / 4, 0]} />
           <Lightformer form="rect" intensity={nightAmountState > 0.5 ? 0.9 : 1.2} color="#38bdf8" scale={[18, 6, 1]} position={[25, 10, 25]} rotation={[0, -Math.PI * 0.75, 0]} />
@@ -447,8 +507,8 @@ export default function CityEnvironment({
         ref={sunLightRef}
         position={[60, 75, 40]}
         intensity={2.1}
-        castShadow={graphicsQuality !== 'performance'}
-        shadow-mapSize={graphicsQuality === 'high' ? [1536, 1536] : [1024, 1024]}
+        castShadow={qualityPreset.shadows}
+        shadow-mapSize={[qualityPreset.shadowMapSize, qualityPreset.shadowMapSize]}
         shadow-camera-left={-100}
         shadow-camera-right={100}
         shadow-camera-top={100}
@@ -483,7 +543,7 @@ export default function CityEnvironment({
             roughnessMap={r.tex.roughnessMap}
             roughness={0.52}
             metalness={0.22}
-            clearcoat={nightAmountState > 0.4 ? 0.35 : 0.1}
+            clearcoat={qualityPreset.roadClearcoat && nightAmountState > 0.4 ? 0.35 : 0}
             clearcoatRoughness={0.3}
           />
         </mesh>
@@ -572,60 +632,67 @@ export default function CityEnvironment({
       ))}
 
       {/* 8 Walkable-Interior Portfolio Buildings & LOD Urban Skyline */}
-      <ArchitecturalBuildings buildings={allBuildings} brickMats={brickMats} nightAmount={nightAmountState} />
+      <ArchitecturalBuildings
+        buildings={allBuildings}
+        brickMats={brickMats}
+        nightAmount={nightAmountState}
+        playerPosRef={playerPosRef}
+        qualityPreset={qualityPreset}
+      />
 
       {/* Certification Hall Forecourt & Interior Holographic Gallery */}
+      <group>
+        {floorCerts.slice(0, qualityPreset.maxCertFrames).map((cert, idx, list) => {
+          const perRow = Math.min(6, Math.max(3, Math.ceil(list.length / 2)));
+          const row = Math.floor(idx / perRow);
+          const col = idx % perRow;
+          const rowCount = row === 0 ? Math.min(perRow, list.length) : list.length - perRow;
+          const posX = (col - (rowCount - 1) / 2) * 4.3;
+          const posZ = -59 - row * 5.2;
+          return (
+            <CertHologramFrame
+              key={cert.id}
+              cert={cert}
+              posX={posX}
+              posZ={posZ}
+              onRegisterMeta={onRegisterCertMeta}
+            />
+          );
+        })}
+      </group>
+
+      {/* Progressively Streamed City Cars (Non-blocking Suspense) */}
       <Suspense fallback={null}>
-        <group>
-          {floorCerts.slice(0, 12).map((cert, idx) => {
-            const perRow = Math.min(6, Math.max(3, Math.ceil(Math.min(12, floorCerts.length) / 2)));
-            const row = Math.floor(idx / perRow);
-            const col = idx % perRow;
-            const rowCount = row === 0 ? Math.min(perRow, Math.min(12, floorCerts.length)) : Math.min(12, floorCerts.length) - perRow;
-            const posX = (col - (rowCount - 1) / 2) * 4.3;
-            const posZ = -59 - row * 5.2;
-            return (
-              <CertHologramFrame
-                key={cert.id}
-                cert={cert}
-                posX={posX}
-                posZ={posZ}
-                onRegisterMeta={onRegisterCertMeta}
-              />
-            );
-          })}
-        </group>
+        <CityVehicleFleet
+          qualityPreset={qualityPreset}
+          playerPosRef={playerPosRef}
+          signalPhase={signalPhase}
+          onTrafficTelemetry={onTrafficTelemetry}
+        />
       </Suspense>
 
-      {/* Realistic Parked City Cars */}
-      {parkedCars.map((pc, idx) => (
-        <RigidBody key={idx} type="fixed" position={pc.pos} rotation={[0, pc.yaw, 0]}>
-          <CuboidCollider args={[1.05, 0.65, 2.2]} position={[0, 0.65, 0]} />
-          <primitive object={pc.model} />
-        </RigidBody>
-      ))}
-
-      {/* Autonomous Moving City Traffic */}
-      {trafficConfigs.map((tc, idx) => (
-        <group
-          key={idx}
-          ref={(el) => {
-            trafficCarsRef.current[idx] = el;
-          }}
-        >
-          <primitive object={tc.model} />
-        </group>
-      ))}
-
-      {/* Stateful Walking Pedestrian NPCs */}
-      <StatefulPedestrian startPos={[-18, 0, -28]} axis="z" min={-34} max={-4} speed={1.7} tint="#00f5d4" playerPosRef={playerPosRef} />
-      <StatefulPedestrian startPos={[18, 0, -22]} axis="z" min={-34} max={-4} speed={1.9} tint="#38bdf8" playerPosRef={playerPosRef} />
-      <StatefulPedestrian startPos={[-38, 0, 18]} axis="z" min={-30} max={36} speed={1.6} tint="#a855f7" playerPosRef={playerPosRef} />
-      <StatefulPedestrian startPos={[38, 0, -10]} axis="z" min={-34} max={34} speed={2.1} tint="#f59e0b" playerPosRef={playerPosRef} />
-      <StatefulPedestrian startPos={[-12, 0, 56]} axis="x" min={-36} max={36} speed={1.8} tint="#f43f5e" playerPosRef={playerPosRef} />
-      <StatefulPedestrian startPos={[12, 0, -56]} axis="x" min={-36} max={36} speed={1.65} tint="#10b981" playerPosRef={playerPosRef} />
+      {/* Progressively Streamed Walking Pedestrian NPCs */}
+      <Suspense fallback={null}>
+        {[
+          { startPos: [-18, 0, -28], axis: 'z', min: -34, max: -4, speed: 1.7, tint: '#00f5d4' },
+          { startPos: [18, 0, -22], axis: 'z', min: -34, max: -4, speed: 1.9, tint: '#38bdf8' },
+          { startPos: [-38, 0, 18], axis: 'z', min: -30, max: 36, speed: 1.6, tint: '#a855f7' },
+          { startPos: [38, 0, -10], axis: 'z', min: -34, max: 34, speed: 2.1, tint: '#f59e0b' },
+          { startPos: [-12, 0, 56], axis: 'x', min: -36, max: 36, speed: 1.8, tint: '#f43f5e' },
+          { startPos: [12, 0, -56], axis: 'x', min: -36, max: 36, speed: 1.65, tint: '#10b981' },
+        ]
+          .slice(0, qualityPreset.npcCount)
+          .map((npc, idx) => (
+            <StatefulPedestrian
+              key={idx}
+              {...npc}
+              playerPosRef={playerPosRef}
+              shadows={qualityPreset.shadows}
+            />
+          ))}
+      </Suspense>
     </>
   );
-}
+});
 
-useGLTF.preload('/models/Xbot.glb');
+export default CityEnvironment;

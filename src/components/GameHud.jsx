@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { memo, useRef, useState } from 'react';
 import {
   Activity,
   Car,
@@ -19,7 +19,7 @@ import {
 import { BRANDING, MISSIONS } from '../data/portfolioData';
 import { DISTRICTS } from '../data/districts';
 
-export default function GameHud({
+const GameHud = memo(function GameHud({
   districts = DISTRICTS,
   telemetry,
   traffic,
@@ -476,4 +476,6 @@ export default function GameHud({
       )}
     </div>
   );
-}
+});
+
+export default GameHud;

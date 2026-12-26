@@ -76,7 +76,7 @@ function CyberMotorcycle() {
 }
 
 export function useNormalizedGLB(url, targetLength) {
-  const { scene } = useGLTF(url);
+  const { scene } = useGLTF(url, '/draco/');
   return useMemo(() => {
     const cloned = SkeletonUtils.clone(scene);
     cloned.traverse((obj) => {
@@ -123,7 +123,7 @@ export default function PlayerAndVehicles({
   const { rapier, world } = useRapier();
 
   // Rigged Soldier GLB customized to black tactical streetwear + cyan visor
-  const soldierGltf = useGLTF('/models/Soldier.glb');
+  const soldierGltf = useGLTF('/models/Soldier.glb', '/draco/');
   const soldierScene = useMemo(() => {
     const cloned = SkeletonUtils.clone(soldierGltf.scene);
     cloned.traverse((obj) => {
@@ -184,6 +184,21 @@ export default function PlayerAndVehicles({
   const keysRef = useRef({});
   const dragRef = useRef({ active: false, x: 0, y: 0 });
   const raycasterRef = useRef(new THREE.Raycaster());
+  const camCollidersRef = useRef([]);
+  const pendingTeleportRef = useRef(null);
+
+  // Cache camera collider meshes once instead of traversing the entire scene every frame
+  useEffect(() => {
+    const collect = () => {
+      const cols = [];
+      scene.traverse((obj) => {
+        if (obj.isMesh && obj.userData?.camCollider === true) cols.push(obj);
+      });
+      camCollidersRef.current = cols;
+    };
+    const t = setTimeout(collect, 400);
+    return () => clearTimeout(t);
+  }, [scene, allBuildings]);
 
   useEffect(() => {
     const idleAction = actions?.Idle;
@@ -196,19 +211,35 @@ export default function PlayerAndVehicles({
   useEffect(() => {
     if (!teleportRequest) return;
     const d = districts.find((item) => item.id === teleportRequest.districtId);
-    if (d && playerRbRef.current) {
+    if (d) {
       const s = stateRef.current;
       s.inVehicle = null;
       const localZ = d.size[2] / 2 + 4.2;
       const tx = d.position[0] + localZ * Math.sin(d.doorYaw);
       const tz = d.position[2] + localZ * Math.cos(d.doorYaw);
-      playerRbRef.current.setTranslation({ x: tx, y: 1.2, z: tz }, true);
-      playerRbRef.current.setLinvel({ x: 0, y: 0, z: 0 }, true);
       s.yaw = d.doorYaw + Math.PI;
       s.camYaw = d.doorYaw;
+      s.lastTelemetry = -1;
+      pendingTeleportRef.current = { tx, tz, yaw: s.yaw, camYaw: s.camYaw };
+
+      if (playerRbRef.current) {
+        playerRbRef.current.setTranslation({ x: tx, y: 1.2, z: tz }, true);
+        playerRbRef.current.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      }
+
+      onTelemetry?.({
+        x: tx,
+        z: tz,
+        yaw: s.yaw,
+        stamina: Math.round(s.stamina),
+        inVehicle: null,
+        speedKmh: 0,
+        currentZone: d.name,
+        nearby: getDoorState(d.id).isOpen ? null : { type: 'door', building: d, isInside: false },
+      });
     }
     onTeleportHandled?.();
-  }, [teleportRequest, onTeleportHandled, districts]);
+  }, [teleportRequest, onTeleportHandled, districts, onTelemetry]);
 
   useEffect(() => {
     const findNearby = () => {
@@ -403,7 +434,7 @@ export default function PlayerAndVehicles({
       gl.domElement.removeEventListener('dblclick', onDblClick);
       gl.domElement.removeEventListener('wheel', onWheel);
     };
-  }, [paused, gl, cameraSensitivity, certFramesMetaRef, onOpenCert, onOpenDistrict]);
+  }, [paused, gl, cameraSensitivity, certFramesMetaRef, districts, allBuildings, onOpenCert, onOpenDistrict, onCityInteract]);
 
   const switchAnim = (nextName, timeScale = 1.0) => {
     if (!actions) return;
@@ -424,6 +455,16 @@ export default function PlayerAndVehicles({
     const mobile = mobileInputRef.current;
     const pRb = playerRbRef.current;
     if (!pRb) return;
+
+    if (!paused && pendingTeleportRef.current) {
+      const tp = pendingTeleportRef.current;
+      pendingTeleportRef.current = null;
+      pRb.setTranslation({ x: tp.tx, y: 1.2, z: tp.tz }, true);
+      pRb.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      s.yaw = tp.yaw;
+      s.camYaw = tp.camYaw;
+      s.lastTelemetry = -1;
+    }
 
     if (!paused && mobile) {
       if (mobile.camDeltaX || mobile.camDeltaY) {
@@ -645,12 +686,12 @@ export default function PlayerAndVehicles({
 
     const camDir = idealCamPos.clone().sub(s.smoothLook);
     const camLen = camDir.length();
-    if (camLen > 0.1) {
+    if (camLen > 0.1 && camCollidersRef.current.length > 0) {
       camDir.normalize();
       raycasterRef.current.set(s.smoothLook, camDir);
       raycasterRef.current.far = camLen;
-      const hits = raycasterRef.current.intersectObjects(scene.children, true);
-      const validHit = hits.find((h) => h.distance > 1.2 && h.object.userData?.camCollider === true);
+      const hits = raycasterRef.current.intersectObjects(camCollidersRef.current, false);
+      const validHit = hits.find((h) => h.distance > 1.2);
       if (validHit) {
         idealCamPos.copy(s.smoothLook).addScaledVector(camDir, Math.max(1.4, validHit.distance - 0.35));
       }
@@ -660,7 +701,7 @@ export default function PlayerAndVehicles({
     camera.lookAt(s.smoothLook);
 
     const elapsed = state.clock.elapsedTime;
-    if (elapsed - s.lastTelemetry > 0.08) {
+    if (elapsed - s.lastTelemetry > 0.12) {
       s.lastTelemetry = elapsed;
       const nearby = s.findNearby?.() || null;
 
@@ -751,5 +792,5 @@ export default function PlayerAndVehicles({
   );
 }
 
-useGLTF.preload('/models/Soldier.glb');
-useGLTF.preload('/models/CarConcept.glb');
+useGLTF.preload('/models/Soldier.glb', '/draco/');
+useGLTF.preload('/models/CarConcept.glb', '/draco/');

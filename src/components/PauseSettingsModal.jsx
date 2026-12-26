@@ -15,6 +15,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import { QUALITY_ORDER, QUALITY_PRESETS, normalizeQualityKey } from '../world/qualityConfig';
 
 export default function PauseSettingsModal({
   open,
@@ -22,6 +23,8 @@ export default function PauseSettingsModal({
   onChangeTimeMode,
   graphicsQuality,
   onChangeGraphicsQuality,
+  adaptiveQuality,
+  onToggleAdaptiveQuality,
   cameraSensitivity,
   onChangeSensitivity,
   showTouchControls,
@@ -89,28 +92,33 @@ export default function PauseSettingsModal({
           </div>
 
           {/* Graphics Quality */}
-          <div style={{ padding: 14, borderRadius: 12, background: 'rgba(10,17,32,0.9)', border: '1px solid var(--border-soft)' }}>
-            <div className="sp-font-mono" style={{ fontSize: 11, color: '#38bdf8', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Monitor size={13} /> VISUAL QUALITY & POST-PROCESSING
+          <div style={{ padding: 14, borderRadius: 12, background: 'rgba(10,17,32,0.9)', border: '1px solid var(--border-soft)', display: 'grid', gap: 10 }}>
+            <div className="sp-font-mono" style={{ fontSize: 11, color: '#38bdf8', display: 'flex', alignItems: 'center', gap: 6 }}>
+              <Monitor size={13} /> ADAPTIVE GRAPHICS QUALITY (LOW • MEDIUM • HIGH • ULTRA)
             </div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button
-                className={`sp-btn ${graphicsQuality === 'high' ? 'sp-btn-primary' : ''}`}
-                onClick={() => onChangeGraphicsQuality('high')}
-              >
-                High (PBR + Bloom + Shadows)
-              </button>
-              <button
-                className={`sp-btn ${graphicsQuality === 'balanced' ? 'sp-btn-primary' : ''}`}
-                onClick={() => onChangeGraphicsQuality('balanced')}
-              >
-                Balanced (Fast FPS)
-              </button>
-              <button
-                className={`sp-btn ${graphicsQuality === 'performance' ? 'sp-btn-primary' : ''}`}
-                onClick={() => onChangeGraphicsQuality('performance')}
-              >
-                Performance (Max FPS)
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 8 }}>
+              {QUALITY_ORDER.map((qId) => {
+                const preset = QUALITY_PRESETS[qId];
+                const active = (normalizeQualityKey(graphicsQuality) || 'high') === qId;
+                return (
+                  <button
+                    key={qId}
+                    className={`sp-btn ${active ? 'sp-btn-primary' : ''}`}
+                    onClick={() => onChangeGraphicsQuality(qId)}
+                    title={preset.label}
+                  >
+                    {preset.shortLabel}
+                  </button>
+                );
+              })}
+            </div>
+            <div style={{ fontSize: 11.5, color: '#9ab0c9' }}>
+              Active preset: <strong style={{ color: '#00f5d4' }}>{(QUALITY_PRESETS[normalizeQualityKey(graphicsQuality) || 'high']).label}</strong>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+              <span style={{ fontSize: 12.5, color: '#cbd5e1' }}>Auto-scale quality on FPS drop (&lt; 34 FPS)</span>
+              <button className={`sp-btn ${adaptiveQuality ? 'sp-btn-primary' : ''}`} onClick={onToggleAdaptiveQuality}>
+                {adaptiveQuality ? 'Auto-Scale ON' : 'Auto-Scale OFF'}
               </button>
             </div>
           </div>

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Detailed } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
@@ -7,6 +7,7 @@ import { ALL_BUILDINGS } from '../data/districts';
 import { getDoorState } from './buildingRegistry';
 import BuildingInteriors from './BuildingInteriors';
 import { createBillboardTexture, createSkyscraperFacadeTextures } from './textures';
+import { QUALITY_PRESETS } from './qualityConfig';
 
 // Instanced urban trees, streetlights, and plaza bollards to keep draw calls low
 export function InstancedCityFurniture({ nightAmount }) {
@@ -137,10 +138,15 @@ function AnimatedDoubleDoor({ building, doorW, doorH, wallT }) {
     () => ({ x: 0, y: Math.sin(doorYaw / 2), z: 0, w: Math.cos(doorYaw / 2) }),
     [doorYaw]
   );
+  const wasMovingRef = useRef(true);
 
   useFrame(() => {
     const st = getDoorState(id);
     const p = st.progress;
+    const active = st.isOpen || p > 0.001;
+    if (!active && !wasMovingRef.current) return;
+    wasMovingRef.current = active;
+
     const offset = doorW / 4 + p * (leafW + 0.25);
     const cy = doorH / 2 + 0.04;
 
@@ -225,8 +231,17 @@ function AnimatedDoubleDoor({ building, doorW, doorH, wallT }) {
   );
 }
 
-// Unified Walkable Interior Building for all 18 Portfolio & City buildings
-function WalkableInteriorBuilding({ building: d, facade, sign, brickMats, nightAmount, isDistrict }) {
+// Unified Walkable Interior Building with lazy proximity interior/light mounting
+function WalkableInteriorBuilding({
+  building: d,
+  facade,
+  sign,
+  brickMats,
+  nightAmount,
+  isDistrict,
+  playerPosRef,
+  qualityPreset,
+}) {
   const [bx, , bz] = d.position;
   const [w, h, depth] = d.size;
   const wallT = 0.6;
@@ -237,6 +252,36 @@ function WalkableInteriorBuilding({ building: d, facade, sign, brickMats, nightA
   const windowGlow = THREE.MathUtils.lerp(0.18, 1.0, nightAmount);
   const isBrick = d.style === 'brick-university' || d.style === 'museum-rotunda';
   const sideW = Math.max(2, (w - doorW) / 2);
+
+  const [mountInterior, setMountInterior] = useState(false);
+  const [mountLight, setMountLight] = useState(false);
+  const checkTimerRef = useRef(Math.random() * 0.15);
+
+  const loadRadiusSq = (qualityPreset.interiorLoadRadius + Math.max(w, depth) * 0.5) ** 2;
+  const lightRadiusSq =
+    qualityPreset.interiorLightRange > 0
+      ? (qualityPreset.interiorLightRange + Math.max(w, depth) * 0.45) ** 2
+      : -1;
+
+  useFrame((_, rawDt) => {
+    checkTimerRef.current += rawDt;
+    if (checkTimerRef.current < 0.18) return;
+    checkTimerRef.current = 0;
+
+    const p = playerPosRef?.current;
+    const doorOpen = getDoorState(d.id).isOpen;
+    if (!p) return;
+
+    const dx = p.x - bx;
+    const dz = p.z - bz;
+    const dSq = dx * dx + dz * dz;
+
+    const shouldInterior = doorOpen || dSq <= loadRadiusSq;
+    if (shouldInterior !== mountInterior) setMountInterior(shouldInterior);
+
+    const shouldLight = lightRadiusSq > 0 && (doorOpen || dSq <= lightRadiusSq);
+    if (shouldLight !== mountLight) setMountLight(shouldLight);
+  });
 
   return (
     <group>
@@ -252,27 +297,36 @@ function WalkableInteriorBuilding({ building: d, facade, sign, brickMats, nightA
           </mesh>
         </RigidBody>
 
-        {/* Interior Accent Carpet & Wall Displays */}
-        <mesh position={[0, 0.032, -depth * 0.1]} receiveShadow>
-          <boxGeometry args={[Math.min(doorW - 0.4, w * 0.42), 0.015, depth * 0.68]} />
-          <meshStandardMaterial color="#152844" emissive={d.color} emissiveIntensity={0.28} metalness={0.35} roughness={0.4} />
-        </mesh>
+        {/* Lazy-loaded Building Interior Furniture, Props & Dynamic Lighting (mounted only when nearby or open) */}
+        {mountInterior && (
+          <>
+            <mesh position={[0, 0.032, -depth * 0.1]} receiveShadow>
+              <boxGeometry args={[Math.min(doorW - 0.4, w * 0.42), 0.015, depth * 0.68]} />
+              <meshStandardMaterial color="#152844" emissive={d.color} emissiveIntensity={0.28} metalness={0.35} roughness={0.4} />
+            </mesh>
 
-        <mesh position={[-w / 2 + 0.45, 2.5, 0]} rotation={[0, Math.PI / 2, 0]}>
-          <planeGeometry args={[depth * 0.52, 2.3]} />
-          <meshStandardMaterial color="#0f1f38" emissive={d.color} emissiveIntensity={0.55} />
-        </mesh>
-        <mesh position={[w / 2 - 0.45, 2.5, 0]} rotation={[0, -Math.PI / 2, 0]}>
-          <planeGeometry args={[depth * 0.52, 2.3]} />
-          <meshStandardMaterial color="#0f1f38" emissive={d.color} emissiveIntensity={0.55} />
-        </mesh>
+            <mesh position={[-w / 2 + 0.45, 2.5, 0]} rotation={[0, Math.PI / 2, 0]}>
+              <planeGeometry args={[depth * 0.52, 2.3]} />
+              <meshStandardMaterial color="#0f1f38" emissive={d.color} emissiveIntensity={0.55} />
+            </mesh>
+            <mesh position={[w / 2 - 0.45, 2.5, 0]} rotation={[0, -Math.PI / 2, 0]}>
+              <planeGeometry args={[depth * 0.52, 2.3]} />
+              <meshStandardMaterial color="#0f1f38" emissive={d.color} emissiveIntensity={0.55} />
+            </mesh>
 
-        {/* Dedicated Interior Architecture, Rooms, Furniture & Interactive Objects */}
-        <BuildingInteriors building={d} sign={sign} />
+            <BuildingInteriors building={d} sign={sign} />
 
-        {/* Bright Architectural Interior Illumination (physically scaled for Three.js candela decay) */}
-        <pointLight position={[0, 4.7, 0]} intensity={isDistrict ? 95 : 75} distance={w * 1.8} decay={1.1} color="#f0f9ff" />
-        <pointLight position={[0, 3.6, depth * 0.22]} intensity={42} distance={w * 1.3} decay={1.1} color="#e0f2fe" />
+            {mountLight && (
+              <pointLight
+                position={[0, 4.7, 0]}
+                intensity={isDistrict ? 95 : 75}
+                distance={w * 1.8}
+                decay={1.1}
+                color="#f0f9ff"
+              />
+            )}
+          </>
+        )}
 
         {/* Ground Floor Perimeter Walls + Interior Ceiling + Upper Tower */}
         <RigidBody type="fixed">
@@ -325,7 +379,7 @@ function WalkableInteriorBuilding({ building: d, facade, sign, brickMats, nightA
 
           {/* Upper Architectural Tower Floors (LOD) */}
           <CuboidCollider args={[w / 2, upperH / 2, depth / 2]} position={[0, lobbyH + upperH / 2, 0]} />
-          <Detailed distances={[0, 125]}>
+          <Detailed distances={[0, qualityPreset.lodHighDist]}>
             <group>
               <mesh position={[0, lobbyH + upperH / 2, 0]} castShadow receiveShadow userData={{ camCollider: true }}>
                 <boxGeometry args={[w, upperH, depth]} />
@@ -382,18 +436,26 @@ function WalkableInteriorBuilding({ building: d, facade, sign, brickMats, nightA
   );
 }
 
-export default function ArchitecturalBuildings({ buildings = ALL_BUILDINGS, brickMats, nightAmount }) {
+const ArchitecturalBuildings = memo(function ArchitecturalBuildings({
+  buildings = ALL_BUILDINGS,
+  brickMats,
+  nightAmount,
+  playerPosRef,
+  qualityPreset = QUALITY_PRESETS.high,
+}) {
   const visuals = useMemo(() => {
     return buildings.map((b, idx) => ({
       building: b,
       isDistrict: idx < 8,
       facade: createSkyscraperFacadeTextures(
         b.color || (idx % 2 === 0 ? '#38bdf8' : '#fbbf24'),
-        b.style === 'brick-university' || b.style === 'apartment' ? 'apartment' : 'glass'
+        b.style === 'brick-university' || b.style === 'apartment' ? 'apartment' : 'glass',
+        qualityPreset.facadeWidth,
+        qualityPreset.facadeHeight
       ),
       sign: createBillboardTexture(b.name.toUpperCase(), b.subtitle || 'SHADOW PROTOCOL DISTRICT', b.color || '#38bdf8'),
     }));
-  }, [buildings]);
+  }, [buildings, qualityPreset.facadeWidth, qualityPreset.facadeHeight]);
 
   return (
     <group>
@@ -406,8 +468,12 @@ export default function ArchitecturalBuildings({ buildings = ALL_BUILDINGS, bric
           sign={item.sign}
           brickMats={brickMats}
           nightAmount={nightAmount}
+          playerPosRef={playerPosRef}
+          qualityPreset={qualityPreset}
         />
       ))}
     </group>
   );
-}
+});
+
+export default ArchitecturalBuildings;

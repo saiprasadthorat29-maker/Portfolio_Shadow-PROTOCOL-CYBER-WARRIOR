@@ -4,6 +4,14 @@ import assetAudit from './data/assetAudit.json';
 import { CERTIFICATION_CATEGORIES, MISSIONS } from './data/portfolioData';
 import { useProfile } from './context/ProfileContext';
 import { shadowAudio } from './world/audioEngine';
+import {
+  QUALITY_ORDER,
+  QUALITY_PRESETS,
+  detectInitialQuality,
+  getNetworkProfile,
+  normalizeQualityKey,
+  stepDownQuality,
+} from './world/qualityConfig';
 import GameHud from './components/GameHud';
 import DistrictModal from './components/DistrictModal';
 import CertificateViewerModal from './components/CertificateViewerModal';
@@ -51,9 +59,14 @@ export default function App() {
 
   const savedInitial = useMemo(() => readSavedState(), []);
 
-  // World Settings (persisted)
+  // World Settings (persisted, with hardware/network-aware initial graphics preset)
   const [timeMode, setTimeMode] = useState(() => savedInitial.timeMode || 'cycle');
-  const [graphicsQuality, setGraphicsQuality] = useState(() => savedInitial.graphicsQuality || 'high');
+  const [graphicsQuality, setGraphicsQuality] = useState(
+    () => normalizeQualityKey(savedInitial.graphicsQuality) || detectInitialQuality()
+  );
+  const [adaptiveQuality, setAdaptiveQuality] = useState(() =>
+    typeof savedInitial.adaptiveQuality === 'boolean' ? savedInitial.adaptiveQuality : true
+  );
   const [cameraSensitivity, setCameraSensitivity] = useState(() =>
     typeof savedInitial.cameraSensitivity === 'number' ? savedInitial.cameraSensitivity : 1.0
   );
@@ -63,6 +76,8 @@ export default function App() {
   const [highContrast, setHighContrast] = useState(() => Boolean(savedInitial.highContrast));
   const [largeText, setLargeText] = useState(() => Boolean(savedInitial.largeText));
   const [perfStats, setPerfStats] = useState(null);
+  const lowFpsStreakRef = useRef(0);
+  const netProfile = useMemo(() => getNetworkProfile(), []);
   const [showTouchControls, setShowTouchControls] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < 860 : false
   );
@@ -140,6 +155,7 @@ export default function App() {
           completedMissions,
           timeMode,
           graphicsQuality,
+          adaptiveQuality,
           cameraSensitivity,
           audioMuted,
           showPerf,
@@ -151,7 +167,7 @@ export default function App() {
     } catch {
       // ignore storage quota errors
     }
-  }, [completedMissions, timeMode, graphicsQuality, cameraSensitivity, audioMuted, showPerf, reducedMotion, highContrast, largeText]);
+  }, [completedMissions, timeMode, graphicsQuality, adaptiveQuality, cameraSensitivity, audioMuted, showPerf, reducedMotion, highContrast, largeText]);
 
   // Throttled persistence of player world position
   useEffect(() => {
@@ -191,7 +207,8 @@ export default function App() {
     setCompletedMissions([]);
     setInitialPlayerPos([0, 1.5, 8]);
     setTimeMode('cycle');
-    setGraphicsQuality('high');
+    setGraphicsQuality(detectInitialQuality());
+    setAdaptiveQuality(true);
     setCameraSensitivity(1.0);
     setAudioMuted(false);
     setShowPerf(false);
@@ -233,6 +250,58 @@ export default function App() {
   const handleTeleport = useCallback((districtId) => {
     setTeleportRequest({ districtId, ts: Date.now() });
   }, []);
+
+  const handleTeleportHandled = useCallback(() => {
+    setTeleportRequest(null);
+  }, []);
+
+  const handleTelemetry = useCallback((next) => {
+    setTelemetry((prev) => {
+      const prevNearbyId = prev.nearby?.building?.id || prev.nearby?.district?.id || prev.nearby?.cert?.id || prev.nearby?.vehicle || null;
+      const nextNearbyId = next.nearby?.building?.id || next.nearby?.district?.id || next.nearby?.cert?.id || next.nearby?.vehicle || null;
+      const unchanged =
+        Math.abs((prev.x || 0) - (next.x || 0)) < 0.14 &&
+        Math.abs((prev.z || 0) - (next.z || 0)) < 0.14 &&
+        Math.abs((prev.yaw || 0) - (next.yaw || 0)) < 0.04 &&
+        prev.stamina === next.stamina &&
+        prev.inVehicle === next.inVehicle &&
+        prev.speedKmh === next.speedKmh &&
+        prev.currentZone === next.currentZone &&
+        prevNearbyId === nextNearbyId &&
+        prev.nearby?.type === next.nearby?.type;
+      return unchanged ? prev : next;
+    });
+  }, []);
+
+  const handlePerfSample = useCallback(
+    (sample) => {
+      setPerfStats(sample);
+      if (!adaptiveQuality || showIntro || showPause || mode !== 'world') return;
+      if (sample.fps > 0 && sample.fps < 34) {
+        lowFpsStreakRef.current += 1;
+        if (lowFpsStreakRef.current >= 3) {
+          lowFpsStreakRef.current = 0;
+          setGraphicsQuality((cur) => {
+            const next = stepDownQuality(cur);
+            if (next !== cur) {
+              setCityNotice({
+                id: `perf-${Date.now()}`,
+                name: 'ADAPTIVE FPS GUARD',
+                stationLabel: `GRAPHICS -> ${next.toUpperCase()}`,
+                stationMessage: `Auto-adjusted graphics preset from ${cur.toUpperCase()} to ${next.toUpperCase()} to maintain smooth frame rate.`,
+                color: '#38bdf8',
+              });
+              setTimeout(() => setCityNotice((c) => (c?.stationLabel?.startsWith('GRAPHICS ->') ? null : c)), 4200);
+            }
+            return next;
+          });
+        }
+      } else {
+        lowFpsStreakRef.current = 0;
+      }
+    },
+    [adaptiveQuality, showIntro, showPause, mode]
+  );
 
   const handleTriggerInteract = useCallback(() => {
     if (telemetry.nearby?.type === 'cert') {
@@ -331,11 +400,11 @@ export default function App() {
               reducedMotion={reducedMotion}
               initialPlayerPos={initialPlayerPos}
               teleportRequest={teleportRequest}
-              onTeleportHandled={() => setTeleportRequest(null)}
-              onTelemetry={setTelemetry}
+              onTeleportHandled={handleTeleportHandled}
+              onTelemetry={handleTelemetry}
               onTrafficTelemetry={setTrafficTelemetry}
               onClockTick={setClockState}
-              onPerfSample={setPerfStats}
+              onPerfSample={handlePerfSample}
               onOpenDistrict={handleOpenDistrict}
               onOpenCert={handleOpenCert}
               onCityInteract={handleCityInteract}
@@ -421,6 +490,8 @@ export default function App() {
         onChangeTimeMode={setTimeMode}
         graphicsQuality={graphicsQuality}
         onChangeGraphicsQuality={setGraphicsQuality}
+        adaptiveQuality={adaptiveQuality}
+        onToggleAdaptiveQuality={() => setAdaptiveQuality((v) => !v)}
         cameraSensitivity={cameraSensitivity}
         onChangeSensitivity={setCameraSensitivity}
         showTouchControls={showTouchControls}
@@ -616,8 +687,12 @@ export default function App() {
 
             {/* Real Asset Loading Bar */}
             <div style={{ marginBottom: 15 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: 'var(--font-mono)', fontSize: 11, color: '#9ab0c9', marginBottom: 6 }}>
-                <span>{readyToEnter ? 'ALL 3D ASSETS & GLB MODELS READY' : `STREAMING 3D CITY & PHYSICS ENGINE... (${loadState.item || 'initializing'})`}</span>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: 'var(--font-mono)', fontSize: 11, color: '#9ab0c9', marginBottom: 6, gap: 8, flexWrap: 'wrap' }}>
+                <span>
+                  {readyToEnter
+                    ? 'ALL COMPRESSED 3D ASSETS READY (CACHED)'
+                    : `${netProfile.slow ? 'PROGRESSIVE SLOW-NET STREAMING' : 'STREAMING COMPRESSED 3D CITY'}... (${loadState.item || 'initializing'})`}
+                </span>
                 <span style={{ color: '#00f5d4' }}>{readyToEnter ? '100%' : `${loadState.progress}%`}</span>
               </div>
               <div style={{ height: 7, borderRadius: 99, background: 'rgba(148,163,184,0.16)', overflow: 'hidden' }}>
@@ -682,10 +757,15 @@ export default function App() {
                   className="sp-btn"
                   style={{ padding: '5px 9px', fontSize: 10.5 }}
                   onClick={() =>
-                    setGraphicsQuality((q) => (q === 'high' ? 'balanced' : q === 'balanced' ? 'performance' : 'high'))
+                    setGraphicsQuality((q) => {
+                      const cur = normalizeQualityKey(q) || 'high';
+                      const idx = QUALITY_ORDER.indexOf(cur);
+                      return QUALITY_ORDER[(idx + 1) % QUALITY_ORDER.length];
+                    })
                   }
+                  title={QUALITY_PRESETS[normalizeQualityKey(graphicsQuality) || 'high']?.label}
                 >
-                  Graphics: {graphicsQuality.toUpperCase()}
+                  Graphics: {(normalizeQualityKey(graphicsQuality) || 'high').toUpperCase()}
                 </button>
                 <button
                   className={`sp-btn ${reducedMotion ? 'sp-btn-primary' : ''}`}

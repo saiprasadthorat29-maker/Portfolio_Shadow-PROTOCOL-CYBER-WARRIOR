@@ -102,16 +102,28 @@ export function createSidewalkTexture() {
   return tex;
 }
 
-export function createSkyscraperFacadeTextures(accentHex = '#38bdf8', variant = 'glass') {
+const facadeTextureCache = new Map();
+
+export function createSkyscraperFacadeTextures(accentHex = '#38bdf8', variant = 'glass', width = 512, height = 1024) {
+  const cacheKey = `${accentHex}:${variant}:${width}x${height}`;
+  if (facadeTextureCache.has(cacheKey)) {
+    return facadeTextureCache.get(cacheKey);
+  }
+
   const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 1024;
+  c.width = width;
+  c.height = height;
   const ctx = c.getContext('2d');
 
   const e = document.createElement('canvas');
-  e.width = 512;
-  e.height = 1024;
+  e.width = width;
+  e.height = height;
   const ectx = e.getContext('2d');
+
+  const sx = width / 512;
+  const sy = height / 1024;
+  ctx.scale(sx, sy);
+  ectx.scale(sx, sy);
 
   const bg = variant === 'apartment' ? '#252a36' : variant === 'shop' ? '#1c2432' : '#131c2b';
   ctx.fillStyle = bg;
@@ -162,7 +174,9 @@ export function createSkyscraperFacadeTextures(accentHex = '#38bdf8', variant = 
   emissiveMap.wrapT = THREE.RepeatWrapping;
   emissiveMap.colorSpace = THREE.SRGBColorSpace;
 
-  return { map, emissiveMap };
+  const result = { map, emissiveMap };
+  facadeTextureCache.set(cacheKey, result);
+  return result;
 }
 
 export function createBillboardTexture(headline, subline, accentHex = '#00f5d4') {

@@ -1,4 +1,4 @@
-import React, { Component, Suspense, useCallback, useRef } from 'react';
+import React, { Component, Suspense, memo, useCallback, useRef } from 'react';
 import * as THREE from 'three';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { AdaptiveDpr, useProgress } from '@react-three/drei';
@@ -6,6 +6,7 @@ import { Physics } from '@react-three/rapier';
 import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing';
 import CityEnvironment from './CityEnvironment';
 import PlayerAndVehicles from './PlayerAndVehicles';
+import { QUALITY_PRESETS, normalizeQualityKey } from './qualityConfig';
 
 class CanvasErrorBoundary extends Component {
   constructor(props) {
@@ -33,20 +34,25 @@ class CanvasErrorBoundary extends Component {
   }
 }
 
-function LoadingTracker({ onProgressChange }) {
+function LoadingTracker({ onProgressChange, onReadyChange }) {
   const { active, progress, item } = useProgress();
   React.useEffect(() => {
-    onProgressChange?.({ active, progress: Math.round(progress), item });
-  }, [active, progress, item, onProgressChange]);
+    const pct = Math.round(progress);
+    onProgressChange?.({ active, progress: pct, item });
+    if (!active && pct >= 100) {
+      onReadyChange?.(true);
+    }
+  }, [active, progress, item, onProgressChange, onReadyChange]);
   return null;
 }
 
-function PerfMonitor({ onPerfSample }) {
+function PerfMonitor({ onPerfSample, paused }) {
   const frames = useRef(0);
   const accum = useRef(0);
-  useFrame((_, dt) => {
+  useFrame((_, rawDt) => {
+    if (paused || rawDt > 0.5) return;
     frames.current += 1;
-    accum.current += dt;
+    accum.current += rawDt;
     if (accum.current >= 0.6) {
       const fps = Math.round(frames.current / accum.current);
       const ms = ((accum.current / frames.current) * 1000).toFixed(1);
@@ -58,7 +64,7 @@ function PerfMonitor({ onPerfSample }) {
   return null;
 }
 
-export default function OpenWorldCanvas({
+const OpenWorldCanvas = memo(function OpenWorldCanvas({
   certificates,
   activeFloorCategory,
   districts,
@@ -83,6 +89,7 @@ export default function OpenWorldCanvas({
 }) {
   const certFramesMetaRef = useRef([]);
   const playerPosRef = useRef(new THREE.Vector3(initialPlayerPos?.[0] || 0, 1.2, initialPlayerPos?.[2] || 8));
+  const [assetsReady, setAssetsReady] = React.useState(false);
 
   const handleClearCertMeta = useCallback(() => {
     certFramesMetaRef.current = [];
@@ -92,26 +99,28 @@ export default function OpenWorldCanvas({
     certFramesMetaRef.current.push({ cert, x, z });
   }, []);
 
-  const dprRange =
-    graphicsQuality === 'high' ? [1, 1.75] : graphicsQuality === 'balanced' ? [1, 1.25] : [0.75, 1];
+  const qKey = normalizeQualityKey(graphicsQuality) || 'high';
+  const preset = QUALITY_PRESETS[qKey];
+  const dprRange = preset.dpr;
 
   return (
     <div className="sp-canvas-wrap">
       <CanvasErrorBoundary>
         <Canvas
-          shadows={graphicsQuality !== 'performance'}
+          frameloop={paused && assetsReady ? 'demand' : 'always'}
+          shadows={preset.shadows}
           dpr={dprRange}
-          camera={{ fov: 58, near: 0.15, far: 340, position: [0, 4, 16] }}
+          camera={{ fov: 58, near: 0.2, far: qKey === 'low' ? 220 : qKey === 'medium' ? 270 : 340, position: [0, 4, 16] }}
           gl={{
-            antialias: graphicsQuality !== 'performance',
+            antialias: qKey === 'high' || qKey === 'ultra',
             powerPreference: 'high-performance',
             toneMapping: THREE.ACESFilmicToneMapping,
             toneMappingExposure: 1.08,
           }}
         >
           <AdaptiveDpr pixelated />
-          <LoadingTracker onProgressChange={onLoadingProgress} />
-          <PerfMonitor onPerfSample={onPerfSample} />
+          <LoadingTracker onProgressChange={onLoadingProgress} onReadyChange={setAssetsReady} />
+          <PerfMonitor onPerfSample={onPerfSample} paused={paused} />
           <Suspense fallback={null}>
             <Physics gravity={[0, -20, 0]} paused={paused}>
               <CityEnvironment
@@ -119,7 +128,8 @@ export default function OpenWorldCanvas({
                 activeFloorCategory={activeFloorCategory}
                 allBuildings={allBuildings}
                 timeMode={timeMode}
-                graphicsQuality={graphicsQuality}
+                graphicsQuality={qKey}
+                qualityPreset={preset}
                 playerPosRef={playerPosRef}
                 onRegisterCertMeta={handleRegisterCertMeta}
                 onClearCertMeta={handleClearCertMeta}
@@ -146,10 +156,14 @@ export default function OpenWorldCanvas({
               />
             </Physics>
 
-            {graphicsQuality === 'high' && (
+            {preset.postFx !== 'none' && (
               <EffectComposer multisampling={0}>
-                <Bloom luminanceThreshold={1.08} mipmapBlur intensity={0.4} />
-                <Vignette eskil={false} offset={0.18} darkness={0.42} />
+                <Bloom
+                  luminanceThreshold={1.08}
+                  mipmapBlur
+                  intensity={preset.postFx === 'ultra' ? 0.48 : 0.35}
+                />
+                <Vignette eskil={false} offset={0.18} darkness={0.4} />
               </EffectComposer>
             )}
           </Suspense>
@@ -157,4 +171,6 @@ export default function OpenWorldCanvas({
       </CanvasErrorBoundary>
     </div>
   );
-}
+});
+
+export default OpenWorldCanvas;
