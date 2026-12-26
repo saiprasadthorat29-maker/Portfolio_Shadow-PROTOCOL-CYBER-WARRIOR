@@ -1,7 +1,7 @@
 import React, { Suspense, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useLoader } from '@react-three/fiber';
-import { Environment, Sky, Stars, useAnimations, useGLTF, useTexture } from '@react-three/drei';
+import { Environment, Lightformer, Sky, Stars, useAnimations, useGLTF, useTexture } from '@react-three/drei';
 import { CuboidCollider, RigidBody } from '@react-three/rapier';
 import { SkeletonUtils } from 'three-stdlib';
 import ArchitecturalBuildings, { InstancedCityFurniture } from './ArchitecturalBuildings';
@@ -433,7 +433,11 @@ export default function CityEnvironment({
         <Stars radius={160} depth={60} count={1800} factor={4} saturation={0.3} fade />
       )}
       {graphicsQuality !== 'performance' && (
-        <Environment preset={nightAmountState > 0.5 ? 'night' : 'city'} />
+        <Environment resolution={128}>
+          <Lightformer form="rect" intensity={nightAmountState > 0.5 ? 0.65 : 1.8} color="#bae6fd" scale={[24, 8, 1]} position={[0, 18, 0]} rotation={[Math.PI / 2, 0, 0]} />
+          <Lightformer form="rect" intensity={nightAmountState > 0.5 ? 1.1 : 0.9} color="#00f5d4" scale={[18, 6, 1]} position={[-25, 10, -25]} rotation={[0, Math.PI / 4, 0]} />
+          <Lightformer form="rect" intensity={nightAmountState > 0.5 ? 0.9 : 1.2} color="#38bdf8" scale={[18, 6, 1]} position={[25, 10, 25]} rotation={[0, -Math.PI * 0.75, 0]} />
+        </Environment>
       )}
 
       <hemisphereLight ref={hemiLightRef} args={['#bae6fd', '#1e293b', 0.8]} />

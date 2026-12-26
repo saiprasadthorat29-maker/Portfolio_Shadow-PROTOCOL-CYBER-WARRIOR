@@ -553,17 +553,40 @@ export default function App() {
               <img
                 src={BRANDING.avatarUrl}
                 alt={BRANDING.playerName}
-                style={{ width: 78, height: 78, borderRadius: 16, objectFit: 'cover', border: '2px solid #00f5d4', boxShadow: '0 0 24px rgba(0,245,212,0.35)' }}
+                style={{ width: 88, height: 88, borderRadius: 16, objectFit: 'cover', border: '2px solid #00f5d4', boxShadow: '0 0 26px rgba(0,245,212,0.4)' }}
               />
               <div style={{ flex: 1, minWidth: 230 }}>
                 <div className="sp-font-mono" style={{ fontSize: 11.5, color: '#38bdf8', letterSpacing: '0.1em' }}>
                   {BRANDING.playerCallsign} // {BRANDING.tagline}
                 </div>
-                <h1 className="sp-font-display" style={{ fontSize: 'clamp(24px, 3.6vw, 34px)', fontWeight: 900, letterSpacing: '0.05em', marginTop: 2 }}>
-                  {BRANDING.cityName}
+                <h1
+                  className="sp-font-display"
+                  style={{
+                    fontSize: 'clamp(26px, 4vw, 38px)',
+                    fontWeight: 900,
+                    letterSpacing: '0.04em',
+                    marginTop: 2,
+                    lineHeight: 1.12,
+                    color: '#eef6ff',
+                    textShadow: '0 0 22px rgba(0, 245, 212, 0.3)',
+                  }}
+                >
+                  {BRANDING.playerName.toUpperCase()}
                 </h1>
-                <div style={{ fontSize: 14, color: '#cbd5e1', fontWeight: 600 }}>
-                  {BRANDING.playerName} — {BRANDING.subtitle}
+                <div
+                  className="sp-font-display"
+                  style={{
+                    fontSize: 'clamp(14px, 2vw, 18px)',
+                    fontWeight: 800,
+                    color: '#00f5d4',
+                    letterSpacing: '0.08em',
+                    marginTop: 4,
+                  }}
+                >
+                  WELCOME IN {BRANDING.cityName} WORLD
+                </div>
+                <div style={{ fontSize: 13.5, color: '#cbd5e1', fontWeight: 500, marginTop: 4 }}>
+                  {BRANDING.subtitle}
                 </div>
               </div>
             </div>
