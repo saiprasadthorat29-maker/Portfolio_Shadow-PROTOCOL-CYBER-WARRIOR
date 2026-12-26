@@ -9,8 +9,13 @@ import {
   RESEARCH_DATA,
   SKILL_MATRIX_DATA,
 } from '../data/portfolioData';
-import { CITY_FILLER_BUILDINGS, DISTRICTS } from '../data/districts';
+import { DISTRICTS, CITY_FILLER_BUILDINGS } from '../data/districts';
 import { supabase } from '../lib/supabaseClient';
+import {
+  MAX_ROLLBACK_BACKUPS,
+  buildCleanedVersionedProfile,
+  normalizeExistingResumeVersions,
+} from '../utils/resumeVersionControl';
 
 const DB_STORAGE_KEY = 'shadow_protocol_profile_db_v2';
 const CAT_STORAGE_KEY = 'shadow_protocol_category_overrides_v1';
@@ -38,12 +43,24 @@ export function createBaselineProfile() {
     customBuildings: [], // User-created walkable 3D buildings from Admin Panel
     resumeVersionNumber: 1,
     updatedAt: '2026-12-25T17:00:00.000Z',
+    activeResumeVersion: {
+      version: 'v1.0',
+      timestamp: '2026-12-25T17:00:00.000Z',
+      publicationDate: '2026-12-25',
+      summary: 'Initial verified SHADOW PROTOCOL portfolio & resume snapshot',
+      resumeFileUrl: '/assets/resume/Prasad_Thorat_Resume.pdf',
+      status: 'active',
+      isActive: true,
+    },
     resumeVersions: [
       {
         version: 'v1.0',
         timestamp: '2026-12-25T17:00:00.000Z',
+        publicationDate: '2026-12-25',
         summary: 'Initial verified SHADOW PROTOCOL portfolio & resume snapshot',
-        snapshot: null,
+        resumeFileUrl: '/assets/resume/Prasad_Thorat_Resume.pdf',
+        status: 'active',
+        isActive: true,
       },
     ],
   };
@@ -61,7 +78,7 @@ function sanitizeCertificateRecord(c) {
 function mergeWithDefaults(raw) {
   const base = createBaselineProfile();
   if (!raw || typeof raw !== 'object') return base;
-  return {
+  return normalizeExistingResumeVersions({
     ...base,
     ...raw,
     branding: { ...base.branding, ...(raw.branding || {}) },
@@ -71,7 +88,7 @@ function mergeWithDefaults(raw) {
       : base.certificates,
     buildings: { ...(raw.buildings || {}) },
     customBuildings: Array.isArray(raw.customBuildings) ? raw.customBuildings : [],
-  };
+  });
 }
 
 const ProfileContext = createContext(null);
@@ -286,15 +303,16 @@ export function ProfileProvider({ children }) {
   }, []);
 
   const recordLocalBackup = useCallback((snap, reason) => {
+    const cleanSnap = normalizeExistingResumeVersions(snap);
     const entry = {
       id: Date.now(),
-      version_label: `v${snap.resumeVersionNumber || 1}.0`,
-      reason: reason || 'Automatic Backup',
+      version_label: `v${cleanSnap.resumeVersionNumber || 1}.0`,
+      reason: reason || 'Automatic Rollback Backup',
       created_at: new Date().toISOString(),
-      snapshot: snap,
+      snapshot: cleanSnap,
     };
     setBackups((prev) => {
-      const next = [entry, ...prev].slice(0, 15);
+      const next = [entry, ...prev].slice(0, MAX_ROLLBACK_BACKUPS);
       try {
         localStorage.setItem(LOCAL_BACKUPS_KEY, JSON.stringify(next));
       } catch {
@@ -305,36 +323,21 @@ export function ProfileProvider({ children }) {
   }, []);
 
   const appendVersionAndPublish = useCallback(
-    async (mutatedProfile, summaryText, sourceLabel = 'Admin Control Panel', backupReason = null) => {
-      const nowIso = new Date().toISOString();
-      const nextVerNum = (profile.resumeVersionNumber || 1) + 1;
-      const versionTag = `v${nextVerNum}.0`;
-
-      // Record local backup safeguard immediately
-      recordLocalBackup(profile, backupReason || summaryText || 'Pre-publish backup');
-
-      const { resumeVersions: _prevVers, ...snapshotData } = mutatedProfile;
-      const nextProfile = {
-        ...mutatedProfile,
-        resumeVersionNumber: nextVerNum,
-        updatedAt: nowIso,
-        resumeVersions: [
-          {
-            version: versionTag,
-            timestamp: nowIso,
-            summary: summaryText || `Profile & Resume update (${versionTag})`,
-            snapshot: snapshotData,
-          },
-          ...(profile.resumeVersions || []),
-        ].slice(0, 12),
-      };
-
-      setProfile(nextProfile);
-      setDraftProfile(null);
-      setPreviewDraftLive(false);
-      persistLocal(nextProfile);
+    async (
+      mutatedProfile,
+      summaryText,
+      sourceLabel = 'Admin Control Panel',
+      backupReason = null,
+      obsoleteResumePaths = []
+    ) => {
+      const previousSnapshot = profile;
+      const nextProfile = buildCleanedVersionedProfile(previousSnapshot, mutatedProfile, {
+        summaryText,
+        sourceLabel,
+      });
 
       if (adminAuth.serverReachable && adminAuth.authenticated) {
+        // Publish to server FIRST; server verifies write before adding safeguard backup & pruning to 5 backups / deleting obsolete files
         const res = await fetch('/api/profile', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -343,34 +346,59 @@ export function ProfileProvider({ children }) {
             historyNote: summaryText,
             historySource: sourceLabel,
             backupReason: backupReason || summaryText,
+            obsoleteResumePaths,
           }),
         });
+        const respJson = await res.json().catch(() => ({}));
         if (!res.ok) {
-          const err = await res.json().catch(() => ({}));
-          throw new Error(err.error || 'Failed to publish to Supabase / server');
+          throw new Error(respJson.error || 'Failed to publish to Supabase / server');
+        }
+        const verifiedProfile = respJson.profile
+          ? mergeWithDefaults(respJson.profile)
+          : nextProfile;
+        setProfile(verifiedProfile);
+        setDraftProfile(null);
+        setPreviewDraftLive(false);
+        persistLocal(verifiedProfile);
+        if (Array.isArray(respJson.backups)) {
+          setBackups(respJson.backups);
+        } else {
+          recordLocalBackup(previousSnapshot, backupReason || summaryText || 'Pre-publish backup');
         }
         await refreshServerState();
-      } else {
-        const nextHist = [
-          {
-            id: `hist-${Date.now()}`,
-            timestamp: nowIso,
-            source: sourceLabel,
-            summary: summaryText,
-            status: 'approved',
-          },
-          ...(adminAuth.adminState.syncHistory || []),
-        ].slice(0, 40);
-        try {
-          localStorage.setItem('shadow_protocol_local_history_v1', JSON.stringify(nextHist));
-        } catch {
-          // ignore
-        }
-        setAdminAuth((prev) => ({
-          ...prev,
-          adminState: { ...prev.adminState, syncHistory: nextHist },
-        }));
+        return verifiedProfile;
       }
+
+      // Local preview mode: verify state persistence succeeds BEFORE recording/pruning rollback backup
+      try {
+        persistLocal(nextProfile);
+        setProfile(nextProfile);
+        setDraftProfile(null);
+        setPreviewDraftLive(false);
+        recordLocalBackup(previousSnapshot, backupReason || summaryText || 'Pre-publish backup');
+      } catch (err) {
+        throw new Error(err?.message || 'Local publish failed; existing backups untouched.');
+      }
+
+      const nextHist = [
+        {
+          id: `hist-${Date.now()}`,
+          timestamp: nextProfile.updatedAt,
+          source: sourceLabel,
+          summary: summaryText,
+          status: 'approved',
+        },
+        ...(adminAuth.adminState.syncHistory || []),
+      ].slice(0, 40);
+      try {
+        localStorage.setItem('shadow_protocol_local_history_v1', JSON.stringify(nextHist));
+      } catch {
+        // ignore
+      }
+      setAdminAuth((prev) => ({
+        ...prev,
+        adminState: { ...prev.adminState, syncHistory: nextHist },
+      }));
       return nextProfile;
     },
     [profile, adminAuth, persistLocal, refreshServerState, recordLocalBackup]
@@ -409,15 +437,50 @@ export function ProfileProvider({ children }) {
           body: JSON.stringify({ action: 'create', reason, snapshot: profile }),
         });
         const data = await res.json().catch(() => ({}));
-        if (res.ok && Array.isArray(data.backups)) {
+        if (!res.ok) throw new Error(data.error || 'Failed to create backup');
+        if (Array.isArray(data.backups)) {
           setBackups(data.backups);
-          return;
+          return data;
         }
       }
       recordLocalBackup(profile, reason);
+      return { ok: true };
     },
     [adminAuth, profile, recordLocalBackup]
   );
+
+  const runVersionCleanup = useCallback(async () => {
+    if (adminAuth.serverReachable && adminAuth.authenticated) {
+      const res = await fetch('/api/admin/backups', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'cleanup' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Version cleanup failed');
+      if (Array.isArray(data.backups)) setBackups(data.backups);
+      return data;
+    }
+    const cleaned = normalizeExistingResumeVersions(profile);
+    setProfile(cleaned);
+    persistLocal(cleaned);
+    let deletedLocalBackups = 0;
+    setBackups((prev) => {
+      if (prev.length <= MAX_ROLLBACK_BACKUPS) return prev;
+      deletedLocalBackups = prev.length - MAX_ROLLBACK_BACKUPS;
+      const pruned = prev.slice(0, MAX_ROLLBACK_BACKUPS);
+      try {
+        localStorage.setItem(LOCAL_BACKUPS_KEY, JSON.stringify(pruned));
+      } catch {
+        // ignore
+      }
+      return pruned;
+    });
+    return {
+      ok: true,
+      cleanup: { keptBackups: Math.min(backups.length, MAX_ROLLBACK_BACKUPS), deletedBackupIds: deletedLocalBackups ? ['local-old'] : [] },
+    };
+  }, [adminAuth, profile, persistLocal, backups.length]);
 
   const restoreBackupById = useCallback(
     async (backupId) => {
@@ -644,6 +707,7 @@ export function ProfileProvider({ children }) {
     backups,
     createManualBackup,
     restoreBackupById,
+    runVersionCleanup,
     uploadAssetFile,
     refreshServerState,
     loginAdmin,

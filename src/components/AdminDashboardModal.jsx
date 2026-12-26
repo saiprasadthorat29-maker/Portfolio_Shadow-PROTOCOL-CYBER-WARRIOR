@@ -29,7 +29,6 @@ import {
 } from 'lucide-react';
 import { useProfile } from '../context/ProfileContext';
 import { parseLinkedInExportFile } from '../utils/linkedinImportParser';
-import { downloadGeneratedResumePdf } from '../utils/resumePdfGenerator';
 import {
   BuildingsCrudManager,
   CareerSkillsCrudManager,
@@ -38,6 +37,7 @@ import {
   ProjectsCrudManager,
   ResearchCrudManager,
 } from './AdminCrudTabs';
+import AdminResumeManager from './AdminResumeManager';
 
 const FIELD_SYNC_MATRIX = [
   { field: 'Full Name (name)', method: 'LinkedIn OAuth 2.0 OIDC (profile)', supported: true },
@@ -62,6 +62,7 @@ export default function AdminDashboardModal({ open, onClose }) {
     backups,
     createManualBackup,
     restoreBackupById,
+    runVersionCleanup,
     uploadAssetFile,
     refreshServerState,
     loginAdmin,
@@ -97,7 +98,7 @@ export default function AdminDashboardModal({ open, onClose }) {
     }
   };
 
-  const applyCrudMutation = async (mutator, summary, asDraft = false) => {
+  const applyCrudMutation = async (mutator, summary, asDraft = false, obsoletePaths = []) => {
     setBusy(true);
     setStatusMsg(null);
     try {
@@ -106,8 +107,8 @@ export default function AdminDashboardModal({ open, onClose }) {
         showStatus(`Staged "${summary}" into Draft Preview. Toggle "Preview Draft Live" or click "Publish Draft".`, 'info');
       } else {
         const next = mutator(structuredClone(draftProfile || publishedProfile));
-        await appendVersionAndPublish(next, summary, 'Admin Control Panel');
-        showStatus(`Published: ${summary} (backup created & Supabase updated).`, 'ok');
+        await appendVersionAndPublish(next, summary, 'Admin Control Panel', null, obsoletePaths);
+        showStatus(`Published: ${summary} (backup created, old version marked outdated & cleanup verified).`, 'ok');
       }
     } catch (err) {
       showStatus(err.message || 'Save failed', 'error');
@@ -314,7 +315,7 @@ export default function AdminDashboardModal({ open, onClose }) {
                   { id: 'research', label: `Research (${profile.research?.length || 0})`, icon: <BookOpen size={13} /> },
                   { id: 'career', label: 'Exp / Edu / Skills / Awards', icon: <Briefcase size={13} /> },
                   { id: 'buildings', label: `3D Buildings (${effectiveAllBuildings.length})`, icon: <Building2 size={13} /> },
-                  { id: 'backups', label: `Backups & Versions (${backups.length})`, icon: <Database size={13} /> },
+                  { id: 'backups', label: `Resume & Backups (${Math.min(backups.length, 5)}/5)`, icon: <Database size={13} /> },
                   { id: 'linkedin', label: `LinkedIn & Log (${pendingChanges.length})`, icon: <Link2 size={13} /> },
                 ].map((t) => (
                   <button key={t.id} className={`sp-btn ${activeTab === t.id ? 'sp-btn-primary' : ''}`} style={{ padding: '7px 11px', fontSize: 11.5 }} onClick={() => setActiveTab(t.id)}>
@@ -354,36 +355,35 @@ export default function AdminDashboardModal({ open, onClose }) {
               )}
 
               {activeTab === 'backups' && (
-                <div style={{ display: 'grid', gap: 16 }}>
-                  <div style={{ padding: 14, borderRadius: 12, background: 'rgba(10,17,32,0.92)', border: '1px solid var(--border-soft)', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
-                    <div>
-                      <div className="sp-font-mono" style={{ fontSize: 11, color: '#00f5d4' }}>SUPABASE BACKUPS &amp; ATS RESUME VERSIONS</div>
-                      <div style={{ fontSize: 13, color: '#9ab0c9' }}>Every publish or deletion creates a rollback backup in `public.portfolio_backups`.</div>
-                    </div>
-                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                      <button className="sp-btn sp-btn-primary" onClick={() => downloadGeneratedResumePdf(profile)}>
-                        <Download size={14} /> Download Latest ATS PDF
-                      </button>
-                      <button className="sp-btn sp-btn-amber" onClick={() => setDeleteConfirm({ label: 'ALL custom edits (Reset to Baseline)', applyDelete: () => { resetDatabaseToBaseline(); return publishedProfile; } })}>
-                        <RotateCcw size={14} /> Reset to Baseline
-                      </button>
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'grid', gap: 8 }}>
-                    {backups.map((b) => (
-                      <div key={b.id} style={{ padding: 12, borderRadius: 10, background: 'rgba(10,17,32,0.9)', border: '1px solid var(--border-soft)', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-                        <div>
-                          <strong style={{ color: '#00f5d4' }}>{b.version_label}</strong> — {b.reason}
-                          <div className="sp-font-mono" style={{ fontSize: 11, color: '#9ab0c9' }}>{new Date(b.created_at).toLocaleString()}</div>
-                        </div>
-                        <button type="button" disabled={busy} className="sp-btn" onClick={() => restoreBackupById(b.id)}>
-                          <RotateCcw size={13} /> Restore Backup
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+                <AdminResumeManager
+                  profile={profile}
+                  backups={backups}
+                  busy={busy}
+                  onApplyChange={applyCrudMutation}
+                  onUploadFile={handleUploadFile}
+                  onCreateBackup={createManualBackup}
+                  onRestoreBackup={async (backupId) => {
+                    setBusy(true);
+                    try {
+                      await restoreBackupById(backupId);
+                      showStatus('Rollback backup restored & verified. Latest 5 backups preserved.', 'ok');
+                    } catch (err) {
+                      showStatus(err?.message || 'Backup restore failed', 'error');
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                  onRunCleanup={runVersionCleanup}
+                  onRequestReset={() =>
+                    setDeleteConfirm({
+                      label: 'ALL custom edits (Reset to Baseline)',
+                      applyDelete: () => {
+                        resetDatabaseToBaseline();
+                        return publishedProfile;
+                      },
+                    })
+                  }
+                />
               )}
 
               {activeTab === 'linkedin' && (

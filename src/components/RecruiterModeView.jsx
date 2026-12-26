@@ -20,9 +20,9 @@ import {
   LINKEDIN_VERIFICATION_REPORT,
 } from '../data/portfolioData';
 import { useProfile } from '../context/ProfileContext';
-import { downloadGeneratedResumePdf } from '../utils/resumePdfGenerator';
 import OnlineResumePanel from './OnlineResumePanel';
 import CertificateThumb from './CertificateThumb';
+import PublicResumeDownloadButton from './PublicResumeDownloadButton';
 
 export default function RecruiterModeView({
   certificates: certificatesProp,
@@ -89,13 +89,7 @@ export default function RecruiterModeView({
           </div>
 
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            <button
-              className="sp-btn"
-              onClick={() => downloadGeneratedResumePdf(profile)}
-              title={`Download Dynamic ATS Resume v${profile.resumeVersionNumber || 1}.0`}
-            >
-              <Download size={14} /> ATS Resume v{profile.resumeVersionNumber || 1}.0
-            </button>
+            <PublicResumeDownloadButton label="Download Resume" variant="default" />
             <a href={BRANDING.calendly} target="_blank" rel="noopener noreferrer" className="sp-btn sp-btn-amber">
               <Calendar size={14} /> Schedule Call
             </a>

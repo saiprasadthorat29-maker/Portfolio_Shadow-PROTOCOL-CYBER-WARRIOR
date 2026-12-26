@@ -7,10 +7,16 @@ import {
   savePublishedProfile,
 } from './_lib/store.js';
 import {
+  cleanupObsoleteResumeFilesInSupabase,
   fetchPublicPortfolioFromSupabase,
   insertBackupInSupabase,
+  listBackupsInSupabase,
+  listBackupsWithSnapshotsInSupabase,
+  pruneBackupsInSupabase,
   upsertPortfolioInSupabase,
+  verifyPortfolioSavedInSupabase,
 } from './_lib/supabase.js';
+import { normalizeExistingResumeVersions } from '../src/utils/resumeVersionControl.js';
 
 export async function GET() {
   try {
@@ -20,7 +26,7 @@ export async function GET() {
         storageConnected: true,
         supabaseConnected: true,
         exists: true,
-        profile: sbProfile,
+        profile: normalizeExistingResumeVersions(sbProfile),
       });
     }
 
@@ -38,7 +44,7 @@ export async function GET() {
       storageConnected: true,
       supabaseConnected: false,
       exists: Boolean(profile),
-      profile,
+      profile: profile ? normalizeExistingResumeVersions(profile) : null,
     });
   } catch (err) {
     console.error('GET /api/profile failed:', err);
@@ -83,26 +89,67 @@ export async function POST(request) {
       }
     }
 
-    const stamped = {
+    const nowIso = new Date().toISOString();
+    const normalized = normalizeExistingResumeVersions({
       ...incoming,
-      updatedAt: new Date().toISOString(),
-    };
+      updatedAt: nowIso,
+    });
+    if (normalized.activeResumeVersion) {
+      normalized.activeResumeVersion = {
+        ...normalized.activeResumeVersion,
+        timestamp: nowIso,
+        publicationDate: nowIso.slice(0, 10),
+        status: 'active',
+        isActive: true,
+      };
+      if (Array.isArray(normalized.resumeVersions) && normalized.resumeVersions[0]) {
+        normalized.resumeVersions[0] = normalized.activeResumeVersion;
+      }
+    }
+    const stamped = normalized;
 
     let savedToSupabase = false;
+    let backups = null;
+    let cleanupSummary = null;
+
     if (session.sbToken) {
-      // Safeguard: create backup of prior state before overwriting live state
+      // 1. Read prior live version BEFORE overwriting so we can safeguard it once verified
       const prior = await fetchPublicPortfolioFromSupabase();
+
+      // 2. Write & strictly VERIFY the new active version before touching backups or storage files
+      await upsertPortfolioInSupabase(session.sbToken, session.uid, stamped);
+      await verifyPortfolioSavedInSupabase(
+        session.sbToken,
+        stamped.updatedAt,
+        stamped.resumeVersionNumber
+      );
+      savedToSupabase = true;
+
+      // 3. Only AFTER new version save is verified: insert prior safeguard backup, prune to latest 5, and remove obsolete resume files
       if (prior) {
         await insertBackupInSupabase(
           session.sbToken,
           session.uid,
           `v${prior.resumeVersionNumber || 1}.0`,
-          body.backupReason || body.historyNote || 'Pre-publish automatic backup',
+          body.backupReason || body.historyNote || 'Pre-publish automatic rollback backup',
           prior
-        ).catch((err) => console.error('Backup warning:', err?.message));
+        ).catch((err) => console.error('Backup insert warning:', err?.message));
       }
-      await upsertPortfolioInSupabase(session.sbToken, session.uid, stamped);
-      savedToSupabase = true;
+
+      const pruneRes = await pruneBackupsInSupabase(session.sbToken, 5);
+      const retainedBackups = await listBackupsWithSnapshotsInSupabase(session.sbToken, 5);
+      const storageCleanup = await cleanupObsoleteResumeFilesInSupabase(
+        session.sbToken,
+        stamped,
+        retainedBackups,
+        Array.isArray(body.obsoleteResumePaths) ? body.obsoleteResumePaths : []
+      );
+      backups = await listBackupsInSupabase(session.sbToken);
+      cleanupSummary = {
+        keptBackups: pruneRes.keptCount,
+        deletedBackupIds: pruneRes.deletedIds,
+        deletedResumeFiles: storageCleanup.deletedPaths,
+      };
     }
 
     if (hasBlobStorage()) {
@@ -127,6 +174,8 @@ export async function POST(request) {
       ok: true,
       savedToSupabase,
       profile: stamped,
+      backups,
+      cleanup: cleanupSummary,
     });
   } catch (err) {
     console.error('POST /api/profile failed:', err);

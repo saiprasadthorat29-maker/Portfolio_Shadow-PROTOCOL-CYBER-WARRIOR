@@ -1,29 +1,18 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Calendar, Clock, Download, Eye, FileText, History, ShieldCheck } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Clock, Eye, FileText, ShieldCheck } from 'lucide-react';
 import { useProfile } from '../context/ProfileContext';
-import { createResumeBlobUrl, downloadGeneratedResumePdf } from '../utils/resumePdfGenerator';
+import { createResumeBlobUrl } from '../utils/resumePdfGenerator';
+import { getActiveResumeMeta } from '../utils/resumeVersionControl';
+import PublicResumeDownloadButton from './PublicResumeDownloadButton';
 
 export default function OnlineResumePanel({ onResumeAction }) {
   const { profile } = useProfile();
-  const [selectedVerIdx, setSelectedVerIdx] = useState(0);
   const [viewMode, setViewMode] = useState('pdf'); // 'pdf' | 'html'
   const [pdfBlobUrl, setPdfBlobUrl] = useState(null);
 
-  const versions = profile.resumeVersions || [];
-  const activeVersionMeta = versions[selectedVerIdx] || versions[0] || {
-    version: `v${profile.resumeVersionNumber || 1}.0`,
-    timestamp: profile.updatedAt,
-    summary: 'Current verified resume',
-    snapshot: null,
-  };
-
-  const targetProfile = useMemo(() => {
-    if (selectedVerIdx === 0 || !activeVersionMeta?.snapshot) return profile;
-    return {
-      ...activeVersionMeta.snapshot,
-      resumeVersions: profile.resumeVersions,
-    };
-  }, [profile, selectedVerIdx, activeVersionMeta]);
+  // Public visitors always view & download strictly the single latest ACTIVE ATS resume version
+  const activeVersionMeta = getActiveResumeMeta(profile);
+  const targetProfile = profile;
 
   useEffect(() => {
     const url = createResumeBlobUrl(targetProfile, activeVersionMeta);
@@ -31,7 +20,7 @@ export default function OnlineResumePanel({ onResumeAction }) {
     return () => {
       if (url) URL.revokeObjectURL(url);
     };
-  }, [targetProfile, activeVersionMeta]);
+  }, [targetProfile, activeVersionMeta.version, activeVersionMeta.timestamp]);
 
   const updatedLabel = activeVersionMeta?.timestamp
     ? new Date(activeVersionMeta.timestamp).toLocaleString()
@@ -39,7 +28,7 @@ export default function OnlineResumePanel({ onResumeAction }) {
 
   return (
     <div style={{ display: 'grid', gap: 16 }}>
-      {/* Header Controls & Version Picker */}
+      {/* Header Controls — Latest Active ATS Version Only (PDF Download Only) */}
       <div
         style={{
           padding: 16,
@@ -55,10 +44,10 @@ export default function OnlineResumePanel({ onResumeAction }) {
       >
         <div>
           <div className="sp-font-mono" style={{ fontSize: 11, color: '#00f5d4', display: 'flex', alignItems: 'center', gap: 6 }}>
-            <ShieldCheck size={13} /> DYNAMIC ATS RESUME ENGINE // {activeVersionMeta.version}
+            <ShieldCheck size={13} /> LATEST ACTIVE ATS RESUME // {activeVersionMeta.version}
           </div>
           <div style={{ fontSize: 12.5, color: '#9ab0c9', marginTop: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
-            <Clock size={12} /> Last Synced: <strong style={{ color: '#eef6ff' }}>{updatedLabel}</strong>
+            <Clock size={12} /> Published: <strong style={{ color: '#eef6ff' }}>{updatedLabel}</strong>
           </div>
         </div>
 
@@ -75,49 +64,13 @@ export default function OnlineResumePanel({ onResumeAction }) {
           >
             <Eye size={13} /> Online Web Resume
           </button>
-          <button
-            className="sp-btn sp-btn-amber"
-            onClick={() => {
-              downloadGeneratedResumePdf(targetProfile, activeVersionMeta);
-              onResumeAction?.();
-            }}
-          >
-            <Download size={14} /> Download {activeVersionMeta.version} PDF
-          </button>
-          {profile.branding?.resumeUrl && (
-            <a
-              href={profile.branding.resumeUrl}
-              download="Prasad_Sudhir_Thorat_Resume.pdf"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="sp-btn"
-              onClick={() => onResumeAction?.()}
-            >
-              <Download size={14} /> Uploaded Resume PDF
-            </a>
-          )}
+          <PublicResumeDownloadButton
+            label="Download Resume"
+            variant="amber"
+            onDownloaded={onResumeAction}
+          />
         </div>
       </div>
-
-      {/* Previous Resume Versions Strip */}
-      {versions.length > 0 && (
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <span className="sp-font-mono" style={{ fontSize: 11, color: '#9ab0c9', display: 'flex', alignItems: 'center', gap: 5 }}>
-            <History size={13} color="#38bdf8" /> Resume Versions:
-          </span>
-          {versions.map((v, idx) => (
-            <button
-              key={`${v.version}-${idx}`}
-              className={`sp-btn ${selectedVerIdx === idx ? 'sp-btn-primary' : ''}`}
-              style={{ padding: '4px 10px', fontSize: 11 }}
-              onClick={() => setSelectedVerIdx(idx)}
-              title={v.summary}
-            >
-              {v.version} ({String(v.timestamp || '').slice(0, 10)})
-            </button>
-          ))}
-        </div>
-      )}
 
       {viewMode === 'pdf' ? (
         <div style={{ borderRadius: 12, overflow: 'hidden', border: '1px solid rgba(56, 189, 248, 0.35)', background: '#070d19' }}>

@@ -28,11 +28,20 @@ export async function POST(request) {
     if (!ALLOWED_TYPES.has(file.type)) {
       return Response.json({ error: 'Only PDF, JPG, PNG, or WEBP files are accepted.' }, { status: 400 });
     }
+    if (folder === 'resumes' && file.type !== 'application/pdf') {
+      return Response.json({ error: 'Resume uploads must be valid PDF (.pdf) files.' }, { status: 400 });
+    }
 
     const safeName = String(file.name || 'document')
       .replace(/[^a-zA-Z0-9._-]/g, '-')
       .slice(0, 80);
     const bytes = await file.arrayBuffer();
+    if (file.type === 'application/pdf') {
+      const head = new Uint8Array(bytes.slice(0, 4));
+      if (head[0] !== 0x25 || head[1] !== 0x50 || head[2] !== 0x44 || head[3] !== 0x46) {
+        return Response.json({ error: 'Invalid or corrupted PDF header (%PDF missing).' }, { status: 400 });
+      }
+    }
     const fileType = file.type === 'application/pdf' ? 'pdf' : 'image';
 
     // Prefer Supabase Storage (`portfolio-assets` bucket) when admin JWT is active

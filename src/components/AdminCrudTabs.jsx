@@ -81,11 +81,32 @@ export function ProfileContactEditor({ profile, onApplyChange, onUploadFile, bus
     e.target.value = '';
   };
 
+  const supersededResumeUrlsRef = React.useRef(new Set());
+
   const handleUploadResume = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setUploadError(null);
+    if (file.type !== 'application/pdf') {
+      setUploadError('Resume uploads must be valid PDF (.pdf) files.');
+      e.target.value = '';
+      return;
+    }
+    if (file.size === 0 || file.size > MAX_CERT_BYTES) {
+      setUploadError('Resume PDF size must be between 1 byte and 10 MB.');
+      e.target.value = '';
+      return;
+    }
     try {
+      const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+      if (head[0] !== 0x25 || head[1] !== 0x50 || head[2] !== 0x44 || head[3] !== 0x46) {
+        setUploadError('Invalid or corrupted PDF file header.');
+        e.target.value = '';
+        return;
+      }
+      if (form.resumeUrl && form.resumeUrl.includes('/resumes/')) {
+        supersededResumeUrlsRef.current.add(form.resumeUrl);
+      }
       const uploaded = await onUploadFile(file, 'resumes');
       if (uploaded?.fileUrl) {
         setForm((f) => ({ ...f, resumeUrl: uploaded.fileUrl }));
@@ -96,8 +117,9 @@ export function ProfileContactEditor({ profile, onApplyChange, onUploadFile, bus
     e.target.value = '';
   };
 
-  const saveForm = (asDraft) => {
-    onApplyChange(
+  const saveForm = async (asDraft) => {
+    const obsolete = [...supersededResumeUrlsRef.current].filter((u) => u !== form.resumeUrl);
+    await onApplyChange(
       (draft) => {
         draft.branding = {
           ...draft.branding,
@@ -120,8 +142,10 @@ export function ProfileContactEditor({ profile, onApplyChange, onUploadFile, bus
         return draft;
       },
       'Updated Profile Info, Welcome Headline, Photo, Resume & Contact Links',
-      asDraft
+      asDraft,
+      obsolete
     );
+    if (!asDraft) supersededResumeUrlsRef.current.clear();
   };
 
   return (
