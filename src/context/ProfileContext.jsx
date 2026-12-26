@@ -253,26 +253,31 @@ export function ProfileProvider({ children }) {
   );
 
   const loginAdmin = useCallback(
-    async (passcode) => {
+    async (credentials) => {
+      const payload =
+        typeof credentials === 'string'
+          ? { passcode: credentials }
+          : { email: credentials?.email || '', passcode: credentials?.passcode || credentials?.password || '' };
+
       if (adminAuth.serverReachable) {
         const res = await fetch('/api/admin/auth', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'login', passcode }),
+          body: JSON.stringify({ action: 'login', ...payload }),
         });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || 'Invalid passcode');
+        if (!res.ok) throw new Error(data.error || 'Invalid credentials');
         await refreshServerState();
         return true;
       }
-      if (!passcode || String(passcode).trim().length < 4) {
+      if (!payload.passcode || String(payload.passcode).trim().length < 4) {
         throw new Error('Enter at least 4 characters to unlock local preview admin mode.');
       }
       setAdminAuth((prev) => ({
         ...prev,
         authenticated: true,
         localDevMode: true,
-        adminUser: { email: 'local-preview@shadow-protocol', via: 'local-preview' },
+        adminUser: { email: payload.email || 'local-preview@shadow-protocol', via: 'local-preview' },
       }));
       return true;
     },

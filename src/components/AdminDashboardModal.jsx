@@ -54,6 +54,7 @@ export default function AdminDashboardModal({ open, onClose }) {
   } = useProfile();
 
   const [activeTab, setActiveTab] = useState('linkedin'); // 'linkedin' | 'approvals' | 'sections' | 'certs' | 'resume' | 'history'
+  const [adminEmail, setAdminEmail] = useState('');
   const [passcode, setPasscode] = useState('');
   const [statusMsg, setStatusMsg] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -97,7 +98,7 @@ export default function AdminDashboardModal({ open, onClose }) {
     setBusy(true);
     setStatusMsg(null);
     try {
-      await loginAdmin(passcode);
+      await loginAdmin({ email: adminEmail.trim(), passcode });
       setPasscode('');
       showStatus('Admin session unlocked.', 'ok');
     } catch (err) {
@@ -414,13 +415,23 @@ export default function AdminDashboardModal({ open, onClose }) {
 
               <form onSubmit={handleLoginSubmit} style={{ display: 'grid', gap: 10 }}>
                 <label className="sp-font-mono" style={{ fontSize: 11, color: '#9ab0c9' }}>
-                  ADMIN PASSCODE
+                  SUPABASE ADMIN EMAIL (OPTIONAL — LEAVE BLANK FOR PASSCODE)
+                </label>
+                <input
+                  type="email"
+                  value={adminEmail}
+                  onChange={(e) => setAdminEmail(e.target.value)}
+                  placeholder="saiprasadthorat29@gmail.com (optional for Supabase login)"
+                  style={{ width: '100%', padding: '10px 14px', borderRadius: 9, background: '#040812', border: '1px solid var(--border)', color: '#eef6ff' }}
+                />
+                <label className="sp-font-mono" style={{ fontSize: 11, color: '#9ab0c9' }}>
+                  PASSWORD / ADMIN PASSCODE
                 </label>
                 <input
                   type="password"
                   value={passcode}
                   onChange={(e) => setPasscode(e.target.value)}
-                  placeholder={adminAuth.serverReachable ? 'Enter Vercel ADMIN_PASSCODE...' : 'Enter local preview passcode (min 4 chars)...'}
+                  placeholder={adminAuth.serverReachable ? 'Enter password or admin passcode...' : 'Enter local preview passcode...'}
                   style={{ width: '100%', padding: '10px 14px', borderRadius: 9, background: '#040812', border: '1px solid var(--border)', color: '#eef6ff' }}
                 />
                 <button type="submit" disabled={busy} className="sp-btn sp-btn-primary">
