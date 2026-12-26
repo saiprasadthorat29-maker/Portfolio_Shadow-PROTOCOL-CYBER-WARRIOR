@@ -7,6 +7,15 @@ import { SkeletonUtils } from 'three-stdlib';
 import ArchitecturalBuildings, { InstancedCityFurniture } from './ArchitecturalBuildings';
 import { ALL_BUILDINGS } from '../data/districts';
 import { QUALITY_PRESETS } from './qualityConfig';
+import { buildRiggedCarInstance } from './vehicleRig';
+import {
+  CITY_TRAFFIC_ROUTES,
+  INTERSECTIONS,
+  SIGNAL_CYCLE,
+  isAxisRed,
+  sampleLoopAtDistance,
+  stepSignalTimer,
+} from './trafficSystem';
 import {
   createBillboardTexture,
   createCertLabelTexture,
@@ -39,10 +48,9 @@ function ParkBench({ position, rotationY = 0 }) {
 }
 
 function TrafficSignal({ position, rotationY = 0, phase, ewAxis = false }) {
-  const effective = ewAxis ? (phase + 2) % 4 : phase;
-  const isGreen = effective === 0;
-  const isAmber = effective === 1;
-  const isRed = effective >= 2;
+  const isGreen = ewAxis ? phase === SIGNAL_CYCLE.EW_GREEN : phase === SIGNAL_CYCLE.NS_GREEN;
+  const isAmber = ewAxis ? phase === SIGNAL_CYCLE.EW_AMBER : phase === SIGNAL_CYCLE.NS_AMBER;
+  const isRed = !isGreen && !isAmber;
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
       <mesh position={[0, 2.8, 0]} castShadow>
@@ -75,8 +83,23 @@ function TrafficSignal({ position, rotationY = 0, phase, ewAxis = false }) {
   );
 }
 
-// Stateful NPC Pedestrian (walks sidewalk segments, pauses at corners, blends walk/idle animations, yields near player)
-function StatefulPedestrian({ startPos, axis = 'z', min, max, speed = 1.75, tint = '#38bdf8', playerPosRef, shadows }) {
+// Stateful NPC Pedestrian (sidewalk & crosswalk-aware walking, pauses for signals/vehicles/player)
+function StatefulPedestrian({
+  id = 0,
+  startPos,
+  axis = 'z',
+  min,
+  max,
+  speed = 1.75,
+  tint = '#38bdf8',
+  playerPosRef,
+  playerVehicleInfoRef,
+  pedPositionsRef,
+  trafficPositionsRef,
+  crosswalkAxis = null,
+  signalPhase = 0,
+  shadows = true,
+}) {
   const gltf = useGLTF('/models/Xbot.glb', '/draco/');
   const npcScene = useMemo(() => {
     const cloned = SkeletonUtils.clone(gltf.scene);
@@ -130,11 +153,39 @@ function StatefulPedestrian({ startPos, axis = 'z', min, max, speed = 1.75, tint
     const curX = axis === 'z' ? startPos[0] : st.pos;
     const curZ = axis === 'z' ? st.pos : startPos[2];
 
+    if (pedPositionsRef?.current) {
+      pedPositionsRef.current[id] = { x: curX, z: curZ };
+    }
+
     // Yield if player or player vehicle is right in front
     const p = playerPosRef?.current;
+    const pv = playerVehicleInfoRef?.current;
     const nearPlayer = p ? Math.hypot(curX - p.x, curZ - p.z) < 2.6 : false;
+    const nearPlayerVeh =
+      pv &&
+      (Math.hypot(curX - pv.carPos.x, curZ - pv.carPos.z) < 4.5 ||
+        Math.hypot(curX - pv.bikePos.x, curZ - pv.bikePos.z) < 3.6);
 
-    if (nearPlayer) {
+    // Crosswalk behavior: wait at curb edge (~7.3m..8.5m from road center) if traffic signal is green for cars or car is close
+    let waitForCrossing = false;
+    if (crosswalkAxis) {
+      const roadCoord = axis === 'z' ? curZ : curX;
+      const nextCoord = roadCoord + st.dir * speed * dt;
+      const atCurbEntering = Math.abs(roadCoord) >= 6.8 && Math.abs(roadCoord) <= 8.6 && Math.abs(nextCoord) < Math.abs(roadCoord);
+      if (atCurbEntering) {
+        const carsMovingAcross = !isAxisRed(signalPhase, crosswalkAxis);
+        let carClose = false;
+        for (const tc of trafficPositionsRef?.current || []) {
+          if (tc && Math.hypot(curX - tc.x, curZ - tc.z) < 12) {
+            carClose = true;
+            break;
+          }
+        }
+        if (carsMovingAcross || carClose) waitForCrossing = true;
+      }
+    }
+
+    if (nearPlayer || nearPlayerVeh || waitForCrossing) {
       switchNpcAnim('idle');
     } else if (st.pauseTimer > 0) {
       st.pauseTimer -= dt;
@@ -145,11 +196,11 @@ function StatefulPedestrian({ startPos, axis = 'z', min, max, speed = 1.75, tint
       if (st.pos >= max) {
         st.pos = max;
         st.dir = -1;
-        st.pauseTimer = 1.6;
+        st.pauseTimer = 1.4;
       } else if (st.pos <= min) {
         st.pos = min;
         st.dir = 1;
-        st.pauseTimer = 1.6;
+        st.pauseTimer = 1.4;
       }
     }
 
@@ -224,104 +275,200 @@ function CertHologramFrame({ cert, posX, posZ, onRegisterMeta }) {
   );
 }
 
-// Progressively streamed vehicles (never blocks initial city spawn on slow connections)
-function CityVehicleFleet({ qualityPreset, playerPosRef, signalPhase, onTrafficTelemetry }) {
+// Continuous Multi-Route Traffic AI with synchronized wheel spin, steering, suspension & avoidance
+function CityVehicleFleet({
+  qualityPreset,
+  playerPosRef,
+  playerVehicleInfoRef,
+  pedPositionsRef,
+  trafficPositionsRef,
+  signalPhase,
+  onTrafficTelemetry,
+}) {
   const carGltf = useGLTF('/models/CarConcept.glb', '/draco/');
   const trafficCarsRef = useRef([]);
   const radarTimerRef = useRef(0);
 
-  const makeCarClone = useMemo(() => {
-    return (paintHex) => {
-      const cloned = SkeletonUtils.clone(carGltf.scene);
-      cloned.traverse((obj) => {
-        if (obj.isMesh) {
-          obj.castShadow = qualityPreset.shadows;
-          obj.receiveShadow = qualityPreset.shadows;
-          if (paintHex && obj.material && !(obj.material.name || '').toLowerCase().includes('glass')) {
-            obj.material = obj.material.clone();
-            if ((obj.material.name || '').toLowerCase().includes('mechanical')) {
-              obj.material.color = new THREE.Color(paintHex);
-            }
-          }
-        }
-      });
-      const box = new THREE.Box3().setFromObject(cloned);
-      const size = new THREE.Vector3();
-      box.getSize(size);
-      const scale = 4.4 / (Math.max(size.x, size.z) || 1);
-      cloned.scale.setScalar(scale);
-      const sBox = new THREE.Box3().setFromObject(cloned);
-      const c = new THREE.Vector3();
-      sBox.getCenter(c);
-      cloned.position.set(-c.x, -sBox.min.y, -c.z);
-      return cloned;
-    };
-  }, [carGltf, qualityPreset.shadows]);
-
   const parkedCars = useMemo(
     () => [
-      { model: makeCarClone('#1e293b'), pos: [-16, 0, -6.5], yaw: Math.PI / 2 },
-      { model: makeCarClone('#334155'), pos: [16, 0, -6.5], yaw: -Math.PI / 2 },
-      { model: makeCarClone('#0f172a'), pos: [-38, 0, 14], yaw: 0 },
-      { model: makeCarClone('#475569'), pos: [38, 0, -14], yaw: Math.PI },
+      {
+        rig: buildRiggedCarInstance(carGltf.scene, { paintHex: '#1e293b', shadows: qualityPreset.shadows }),
+        pos: [-16, 0, -6.5],
+        yaw: Math.PI / 2,
+      },
+      {
+        rig: buildRiggedCarInstance(carGltf.scene, { paintHex: '#334155', shadows: qualityPreset.shadows }),
+        pos: [16, 0, -6.5],
+        yaw: -Math.PI / 2,
+      },
+      {
+        rig: buildRiggedCarInstance(carGltf.scene, { paintHex: '#0f172a', shadows: qualityPreset.shadows }),
+        pos: [-38, 0, 14],
+        yaw: 0,
+      },
+      {
+        rig: buildRiggedCarInstance(carGltf.scene, { paintHex: '#475569', shadows: qualityPreset.shadows }),
+        pos: [38, 0, -14],
+        yaw: Math.PI,
+      },
     ],
-    [makeCarClone]
+    [carGltf, qualityPreset.shadows]
   );
 
-  const trafficConfigs = useMemo(
+  const trafficAgents = useMemo(
     () =>
-      [
-        { model: makeCarClone('#0ea5e9'), axis: 'z', lane: 3.1, pos: -65, dir: 1, speed: 12, min: -92, max: 92 },
-        { model: makeCarClone('#1e293b'), axis: 'z', lane: -3.1, pos: 60, dir: -1, speed: 13, min: -92, max: 92 },
-        { model: makeCarClone('#475569'), axis: 'z', lane: 48.1, pos: -40, dir: 1, speed: 11, min: -92, max: 92 },
-        { model: makeCarClone('#334155'), axis: 'x', lane: -48.1, pos: -70, dir: 1, speed: 12, min: -92, max: 92 },
-        { model: makeCarClone('#0284c7'), axis: 'x', lane: 41.9, pos: 65, dir: -1, speed: 13, min: -92, max: 92 },
-        { model: makeCarClone('#0f172a'), axis: 'x', lane: -3.1, pos: 30, dir: -1, speed: 11.5, min: -92, max: 92 },
-      ].slice(0, qualityPreset.trafficCount),
-    [makeCarClone, qualityPreset.trafficCount]
+      CITY_TRAFFIC_ROUTES.slice(0, qualityPreset.trafficCount).map((route) => {
+        const initSample = sampleLoopAtDistance(route.loop, route.startDist);
+        return {
+          route,
+          rig: buildRiggedCarInstance(carGltf.scene, {
+            paintHex: route.paint,
+            shadows: qualityPreset.shadows,
+          }),
+          s: route.startDist,
+          speed: route.baseSpeed * 0.7,
+          x: initSample.x,
+          z: initSample.z,
+          yaw: initSample.yaw,
+        };
+      }),
+    [carGltf, qualityPreset.shadows, qualityPreset.trafficCount]
   );
 
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.05);
     const radarTraffic = [];
     const pNow = playerPosRef?.current;
+    const pv = playerVehicleInfoRef?.current;
+    const peds = pedPositionsRef?.current || [];
 
-    trafficConfigs.forEach((tc, idx) => {
-      const group = trafficCarsRef.current[idx];
-      if (!group) return;
-      const redForAxis =
-        (tc.axis === 'z' && signalPhase >= 2) || (tc.axis === 'x' && signalPhase < 2);
-      const nearStopLine = Math.abs(tc.pos) > 8 && Math.abs(tc.pos) < 15;
-      const movingIntoCenter = tc.pos * tc.dir < 0;
+    // 1. Evaluate obstacle & signal distances from each car's current pose
+    for (let i = 0; i < trafficAgents.length; i++) {
+      const car = trafficAgents[i];
+      const group = trafficCarsRef.current[i];
+      if (!group) continue;
 
-      let playerBlocking = false;
-      if (pNow) {
-        if (tc.axis === 'z') {
-          const dz = (pNow.z - tc.pos) * tc.dir;
-          if (dz > 0 && dz < 8.5 && Math.abs(pNow.x - tc.lane) < 2.3) playerBlocking = true;
-        } else {
-          const dx = (pNow.x - tc.pos) * tc.dir;
-          if (dx > 0 && dx < 8.5 && Math.abs(pNow.z - tc.lane) < 2.3) playerBlocking = true;
+      const sample = sampleLoopAtDistance(car.route.loop, car.s);
+      const fwdX = Math.sin(sample.yaw);
+      const fwdZ = Math.cos(sample.yaw);
+
+      // Slow gently on corners, cruise smoothly on straightaways
+      let targetSpeed = sample.isCorner ? Math.min(car.route.baseSpeed, 7.6) : car.route.baseSpeed;
+      let braking = false;
+
+      // A. Controlled Intersection Traffic Light Check (stop at stop line 7.2..12.5m before intersection)
+      const moveAxis = Math.abs(fwdZ) >= Math.abs(fwdX) ? 'z' : 'x';
+      const axisRed = isAxisRed(signalPhase, moveAxis);
+      for (const inter of INTERSECTIONS) {
+        const dx = inter.x - sample.x;
+        const dz = inter.z - sample.z;
+        const dot = dx * fwdX + dz * fwdZ;
+        const lat = Math.abs(-fwdZ * dx + fwdX * dz);
+        if (dot > 7.2 && dot < 12.6 && lat < 6.0) {
+          if (axisRed) {
+            targetSpeed = 0;
+            braking = true;
+            break;
+          }
+          // Intersection box clearance check: avoid entering if cross-traffic vehicle is still inside junction
+          for (let j = 0; j < trafficAgents.length; j++) {
+            if (i === j) continue;
+            const other = trafficAgents[j];
+            if (Math.hypot(other.x - inter.x, other.z - inter.z) < 6.5) {
+              const headingDot = fwdX * Math.sin(other.yaw) + fwdZ * Math.cos(other.yaw);
+              if (headingDot < 0.5) {
+                targetSpeed = 0;
+                braking = true;
+                break;
+              }
+            }
+          }
         }
       }
 
-      const speedNow =
-        playerBlocking || (redForAxis && nearStopLine && movingIntoCenter) ? 0 : tc.speed;
-
-      tc.pos += tc.dir * speedNow * dt;
-      if (tc.pos > tc.max) tc.pos = tc.min;
-      if (tc.pos < tc.min) tc.pos = tc.max;
-
-      if (tc.axis === 'z') {
-        group.position.set(tc.lane, 0, tc.pos);
-        group.rotation.y = tc.dir > 0 ? 0 : Math.PI;
-        radarTraffic.push({ x: tc.lane, z: tc.pos });
-      } else {
-        group.position.set(tc.pos, 0, tc.lane);
-        group.rotation.y = tc.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
-        radarTraffic.push({ x: tc.pos, z: tc.lane });
+      // B. Forward Car-to-Car Convoy & Gap Maintenance
+      for (let j = 0; j < trafficAgents.length; j++) {
+        if (i === j) continue;
+        const other = trafficAgents[j];
+        const dx = other.x - sample.x;
+        const dz = other.z - sample.z;
+        const dot = dx * fwdX + dz * fwdZ;
+        const lat = Math.abs(-fwdZ * dx + fwdX * dz);
+        if (dot > 0.5 && dot < 13.5 && lat < 2.65) {
+          const sameHeading = fwdX * Math.sin(other.yaw) + fwdZ * Math.cos(other.yaw);
+          if (sameHeading > 0.35 || dot < 8.5) {
+            if (dot < 6.8) {
+              targetSpeed = 0;
+              braking = true;
+            } else {
+              const gapFactor = (dot - 6.5) / 7.0;
+              const matchSpd = Math.max(0, other.speed * 0.95) * gapFactor + 1.5 * gapFactor;
+              if (matchSpd < targetSpeed) {
+                targetSpeed = matchSpd;
+                if (matchSpd < car.speed - 0.8) braking = true;
+              }
+            }
+          }
+        }
       }
-    });
+
+      // C. Player, Player Vehicles & Crosswalk Pedestrian Avoidance
+      const checkObstacle = (ox, oz, stopDist, slowDist) => {
+        const dx = ox - sample.x;
+        const dz = oz - sample.z;
+        const dot = dx * fwdX + dz * fwdZ;
+        const lat = Math.abs(-fwdZ * dx + fwdX * dz);
+        if (dot > 0.5 && dot < slowDist && lat < 2.55) {
+          if (dot < stopDist) {
+            targetSpeed = 0;
+            braking = true;
+          } else {
+            const cap = car.route.baseSpeed * ((dot - stopDist) / (slowDist - stopDist)) * 0.65;
+            if (cap < targetSpeed) {
+              targetSpeed = cap;
+              braking = true;
+            }
+          }
+        }
+      };
+
+      if (pNow && !pv?.inVehicle) checkObstacle(pNow.x, pNow.z, 6.2, 11.5);
+      if (pv?.carPos) checkObstacle(pv.carPos.x, pv.carPos.z, 7.2, 13.0);
+      if (pv?.bikePos) checkObstacle(pv.bikePos.x, pv.bikePos.z, 6.8, 12.0);
+      for (const ped of peds) {
+        if (ped) checkObstacle(ped.x, ped.z, 6.0, 10.5);
+      }
+
+      // D. Smooth Acceleration / Braking & Continuous Loop Progression (Zero Teleportation!)
+      if (car.speed < targetSpeed) {
+        car.speed = Math.min(targetSpeed, car.speed + 7.5 * dt);
+      } else if (car.speed > targetSpeed) {
+        car.speed = Math.max(targetSpeed, car.speed - 17.5 * dt);
+      }
+
+      car.s = (car.s + car.speed * dt) % car.route.loop.totalLen;
+      const nextPose = sampleLoopAtDistance(car.route.loop, car.s);
+      car.x = nextPose.x;
+      car.z = nextPose.z;
+      car.yaw = nextPose.yaw;
+
+      group.position.set(car.x, 0, car.z);
+      group.rotation.y = car.yaw;
+
+      // Steering front wheels naturally into corners + spinning all 4 wheels by speed + suspension pitch/roll
+      const cornerSteer = Math.max(-0.45, Math.min(0.45, nextPose.turnDelta * 2.1));
+      car.rig.updateRig(dt, {
+        speed: car.speed,
+        steerInput: cornerSteer,
+        braking: braking || car.speed < 0.25,
+      });
+
+      const posSnap = { x: car.x, z: car.z };
+      radarTraffic.push(posSnap);
+      if (trafficPositionsRef?.current) {
+        trafficPositionsRef.current[i] = posSnap;
+      }
+    }
 
     radarTimerRef.current += dt;
     if (radarTimerRef.current >= 0.25) {
@@ -335,17 +482,17 @@ function CityVehicleFleet({ qualityPreset, playerPosRef, signalPhase, onTrafficT
       {parkedCars.map((pc, idx) => (
         <RigidBody key={idx} type="fixed" position={pc.pos} rotation={[0, pc.yaw, 0]}>
           <CuboidCollider args={[1.05, 0.65, 2.2]} position={[0, 0.65, 0]} />
-          <primitive object={pc.model} />
+          <primitive object={pc.rig.root} />
         </RigidBody>
       ))}
-      {trafficConfigs.map((tc, idx) => (
+      {trafficAgents.map((agent, idx) => (
         <group
-          key={idx}
+          key={agent.route.id}
           ref={(el) => {
             trafficCarsRef.current[idx] = el;
           }}
         >
-          <primitive object={tc.model} />
+          <primitive object={agent.rig.root} />
         </group>
       ))}
     </>
@@ -360,11 +507,14 @@ const CityEnvironment = memo(function CityEnvironment({
   graphicsQuality = 'high',
   qualityPreset = QUALITY_PRESETS.high,
   playerPosRef,
+  playerVehicleInfoRef,
   onRegisterCertMeta,
   onClearCertMeta,
   onTrafficTelemetry,
   onClockTick,
 }) {
+  const pedPositionsRef = useRef([]);
+  const trafficPositionsRef = useRef([]);
 
   const [brickMap, brickBump, brickRough, carbonMap, carbonNorm] = useTexture([
     '/textures/brick_diffuse.jpg',
@@ -400,6 +550,7 @@ const CityEnvironment = memo(function CityEnvironment({
   const skyPosRef = useRef(new THREE.Vector3(60, 40, 30));
   const [nightAmountState, setNightAmountState] = React.useState(0.15);
   const [signalPhase, setSignalPhase] = React.useState(0);
+  const signalPhaseRef = useRef(0);
   const signalTimerRef = useRef(0);
 
   const billboards = useMemo(
@@ -475,9 +626,10 @@ const CityEnvironment = memo(function CityEnvironment({
     }
 
     signalTimerRef.current += dt;
-    if (signalTimerRef.current > 6) {
-      signalTimerRef.current = 0;
-      setSignalPhase((p) => (p + 1) % 4);
+    const nextPhase = stepSignalTimer(signalTimerRef, signalPhaseRef.current);
+    if (nextPhase !== signalPhaseRef.current) {
+      signalPhaseRef.current = nextPhase;
+      setSignalPhase(nextPhase);
     }
   });
 
@@ -568,11 +720,15 @@ const CityEnvironment = memo(function CityEnvironment({
         </group>
       ))}
 
-      {/* Synchronized Traffic Signals */}
+      {/* Synchronized Traffic Signals at Controlled Intersections */}
       <TrafficSignal position={[-8, 0, -8]} rotationY={0} phase={signalPhase} />
       <TrafficSignal position={[8, 0, 8]} rotationY={Math.PI} phase={signalPhase} />
+      <TrafficSignal position={[-8, 0, 8]} rotationY={Math.PI / 2} phase={signalPhase} ewAxis />
+      <TrafficSignal position={[8, 0, -8]} rotationY={-Math.PI / 2} phase={signalPhase} ewAxis />
       <TrafficSignal position={[-38, 0, -8]} rotationY={Math.PI / 2} phase={signalPhase} ewAxis />
       <TrafficSignal position={[38, 0, 8]} rotationY={-Math.PI / 2} phase={signalPhase} ewAxis />
+      <TrafficSignal position={[-8, 0, -38]} rotationY={0} phase={signalPhase} />
+      <TrafficSignal position={[8, 0, 38]} rotationY={Math.PI} phase={signalPhase} />
 
       {/* Central Cyber Park & Multi-Tiered Landmark Monument */}
       <group position={[0, 0, 0]}>
@@ -666,18 +822,21 @@ const CityEnvironment = memo(function CityEnvironment({
         <CityVehicleFleet
           qualityPreset={qualityPreset}
           playerPosRef={playerPosRef}
+          playerVehicleInfoRef={playerVehicleInfoRef}
+          pedPositionsRef={pedPositionsRef}
+          trafficPositionsRef={trafficPositionsRef}
           signalPhase={signalPhase}
           onTrafficTelemetry={onTrafficTelemetry}
         />
       </Suspense>
 
-      {/* Progressively Streamed Walking Pedestrian NPCs */}
+      {/* Progressively Streamed Walking & Crosswalk-Aware Pedestrian NPCs */}
       <Suspense fallback={null}>
         {[
-          { startPos: [-18, 0, -28], axis: 'z', min: -34, max: -4, speed: 1.7, tint: '#00f5d4' },
-          { startPos: [18, 0, -22], axis: 'z', min: -34, max: -4, speed: 1.9, tint: '#38bdf8' },
-          { startPos: [-38, 0, 18], axis: 'z', min: -30, max: 36, speed: 1.6, tint: '#a855f7' },
-          { startPos: [38, 0, -10], axis: 'z', min: -34, max: 34, speed: 2.1, tint: '#f59e0b' },
+          { startPos: [-18, 0, -28], axis: 'z', min: -34, max: -9.5, speed: 1.7, tint: '#00f5d4' },
+          { startPos: [18, 0, -22], axis: 'z', min: -34, max: -9.5, speed: 1.9, tint: '#38bdf8' },
+          { startPos: [-8, 0, 8.2], axis: 'x', min: -10, max: 10, speed: 1.65, tint: '#a855f7', crosswalkAxis: 'z' },
+          { startPos: [8.2, 0, -8], axis: 'z', min: -10, max: 10, speed: 1.7, tint: '#f59e0b', crosswalkAxis: 'x' },
           { startPos: [-12, 0, 56], axis: 'x', min: -36, max: 36, speed: 1.8, tint: '#f43f5e' },
           { startPos: [12, 0, -56], axis: 'x', min: -36, max: 36, speed: 1.65, tint: '#10b981' },
         ]
@@ -685,8 +844,13 @@ const CityEnvironment = memo(function CityEnvironment({
           .map((npc, idx) => (
             <StatefulPedestrian
               key={idx}
+              id={idx}
               {...npc}
               playerPosRef={playerPosRef}
+              playerVehicleInfoRef={playerVehicleInfoRef}
+              pedPositionsRef={pedPositionsRef}
+              trafficPositionsRef={trafficPositionsRef}
+              signalPhase={signalPhase}
               shadows={qualityPreset.shadows}
             />
           ))}

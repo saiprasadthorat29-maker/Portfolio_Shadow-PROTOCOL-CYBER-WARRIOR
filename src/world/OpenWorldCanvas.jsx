@@ -89,6 +89,11 @@ const OpenWorldCanvas = memo(function OpenWorldCanvas({
 }) {
   const certFramesMetaRef = useRef([]);
   const playerPosRef = useRef(new THREE.Vector3(initialPlayerPos?.[0] || 0, 1.2, initialPlayerPos?.[2] || 8));
+  const playerVehicleInfoRef = useRef({
+    carPos: new THREE.Vector3(7.6, 0.2, 14),
+    bikePos: new THREE.Vector3(-7.6, 0.2, 14),
+    inVehicle: null,
+  });
   const [assetsReady, setAssetsReady] = React.useState(false);
 
   const handleClearCertMeta = useCallback(() => {
@@ -131,6 +136,7 @@ const OpenWorldCanvas = memo(function OpenWorldCanvas({
                 graphicsQuality={qKey}
                 qualityPreset={preset}
                 playerPosRef={playerPosRef}
+                playerVehicleInfoRef={playerVehicleInfoRef}
                 onRegisterCertMeta={handleRegisterCertMeta}
                 onClearCertMeta={handleClearCertMeta}
                 onTrafficTelemetry={onTrafficTelemetry}
@@ -139,10 +145,12 @@ const OpenWorldCanvas = memo(function OpenWorldCanvas({
               <PlayerAndVehicles
                 paused={paused}
                 nightAmount={timeMode === 'night' ? 1 : timeMode === 'day' ? 0 : 0.4}
+                shadows={preset.shadows}
                 districts={districts}
                 allBuildings={allBuildings}
                 initialPlayerPos={initialPlayerPos}
                 playerPosRef={playerPosRef}
+                playerVehicleInfoRef={playerVehicleInfoRef}
                 teleportRequest={teleportRequest}
                 onTeleportHandled={onTeleportHandled}
                 certFramesMetaRef={certFramesMetaRef}
