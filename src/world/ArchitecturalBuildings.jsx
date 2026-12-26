@@ -1,11 +1,14 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { Detailed } from '@react-three/drei';
+import { useFrame } from '@react-three/fiber';
 import { CuboidCollider, RigidBody } from '@react-three/rapier';
-import { CITY_FILLER_BUILDINGS, DISTRICTS } from '../data/districts';
+import { ALL_BUILDINGS } from '../data/districts';
+import { getDoorState } from './buildingRegistry';
+import BuildingInteriors from './BuildingInteriors';
 import { createBillboardTexture, createSkyscraperFacadeTextures } from './textures';
 
-// Instanced urban trees, streetlights, benches, and bollards to keep draw calls low
+// Instanced urban trees, streetlights, and plaza bollards to keep draw calls low
 export function InstancedCityFurniture({ nightAmount }) {
   const trunkRef = useRef();
   const canopyRef = useRef();
@@ -85,7 +88,6 @@ export function InstancedCityFurniture({ nightAmount }) {
 
   return (
     <group>
-      {/* Instanced Tree Trunks & Canopies */}
       <instancedMesh ref={trunkRef} args={[null, null, treePositions.length]} receiveShadow>
         <cylinderGeometry args={[0.16, 0.28, 3.0, 8]} />
         <meshStandardMaterial color="#4a3728" roughness={0.92} />
@@ -95,7 +97,6 @@ export function InstancedCityFurniture({ nightAmount }) {
         <meshStandardMaterial color="#1f5138" roughness={0.84} />
       </instancedMesh>
 
-      {/* Instanced Streetlamp Poles & Fixtures */}
       <instancedMesh ref={poleRef} args={[null, null, lampPositions.length]}>
         <cylinderGeometry args={[0.08, 0.13, 6.4, 8]} />
         <meshStandardMaterial color="#1e293b" metalness={0.82} roughness={0.28} />
@@ -109,7 +110,6 @@ export function InstancedCityFurniture({ nightAmount }) {
         />
       </instancedMesh>
 
-      {/* Instanced Plaza Security Bollards */}
       <instancedMesh ref={bollardRef} args={[null, null, bollardPositions.length]}>
         <cylinderGeometry args={[0.12, 0.14, 0.9, 8]} />
         <meshStandardMaterial color="#334155" metalness={0.75} roughness={0.35} />
@@ -118,8 +118,115 @@ export function InstancedCityFurniture({ nightAmount }) {
   );
 }
 
-// Walkable 3D Interior Building with split doorway colliders, interior floor, lighting, and interactive kiosks
-function WalkableInteriorBuilding({ district: d, facade, sign, brickMats, nightAmount }) {
+// Animated double sliding glass doors with synchronized kinematic Rapier physics colliders
+function AnimatedDoubleDoor({ building, doorW, doorH, wallT }) {
+  const { id, position, size, doorYaw, color } = building;
+  const [bx, , bz] = position;
+  const depth = size[2];
+  const leafW = doorW / 2 - 0.04;
+  const zLocal = depth / 2 - wallT / 2;
+
+  const leftRbRef = useRef();
+  const rightRbRef = useRef();
+  const leftMeshRef = useRef();
+  const rightMeshRef = useRef();
+
+  const cosY = Math.cos(doorYaw);
+  const sinY = Math.sin(doorYaw);
+  const quat = useMemo(
+    () => ({ x: 0, y: Math.sin(doorYaw / 2), z: 0, w: Math.cos(doorYaw / 2) }),
+    [doorYaw]
+  );
+
+  useFrame(() => {
+    const st = getDoorState(id);
+    const p = st.progress;
+    const offset = doorW / 4 + p * (leafW + 0.25);
+    const cy = doorH / 2 + 0.04;
+
+    if (leftMeshRef.current) leftMeshRef.current.position.x = -offset;
+    if (rightMeshRef.current) rightMeshRef.current.position.x = offset;
+
+    // Immediately clear kinematic colliders once door starts opening so walking never snags
+    const physOffset = st.isOpen || p > 0.35 ? doorW / 4 + leafW + 0.35 : doorW / 4;
+
+    if (leftRbRef.current) {
+      const lx = -physOffset;
+      leftRbRef.current.setNextKinematicTranslation({
+        x: bx + lx * cosY + zLocal * sinY,
+        y: cy,
+        z: bz - lx * sinY + zLocal * cosY,
+      });
+      leftRbRef.current.setNextKinematicRotation(quat);
+    }
+    if (rightRbRef.current) {
+      const rx = physOffset;
+      rightRbRef.current.setNextKinematicTranslation({
+        x: bx + rx * cosY + zLocal * sinY,
+        y: cy,
+        z: bz - rx * sinY + zLocal * cosY,
+      });
+      rightRbRef.current.setNextKinematicRotation(quat);
+    }
+  });
+
+  const initLeftX = -doorW / 4;
+  const initRightX = doorW / 4;
+  const initY = doorH / 2 + 0.08;
+
+  return (
+    <>
+      {/* World-space kinematic Rapier door colliders */}
+      <RigidBody
+        ref={leftRbRef}
+        type="kinematicPosition"
+        colliders={false}
+        position={[bx + initLeftX * cosY + zLocal * sinY, initY, bz - initLeftX * sinY + zLocal * cosY]}
+        rotation={[0, doorYaw, 0]}
+      >
+        <CuboidCollider args={[leafW / 2, doorH / 2, 0.14]} />
+      </RigidBody>
+
+      <RigidBody
+        ref={rightRbRef}
+        type="kinematicPosition"
+        colliders={false}
+        position={[bx + initRightX * cosY + zLocal * sinY, initY, bz - initRightX * sinY + zLocal * cosY]}
+        rotation={[0, doorYaw, 0]}
+      >
+        <CuboidCollider args={[leafW / 2, doorH / 2, 0.14]} />
+      </RigidBody>
+
+      {/* Building-local animated visual door leaves */}
+      <group position={[0, initY, zLocal]}>
+        <group ref={leftMeshRef} position={[initLeftX, 0, 0]}>
+          <mesh>
+            <boxGeometry args={[leafW, doorH - 0.12, 0.1]} />
+            <meshPhysicalMaterial color="#0b243b" metalness={0.45} roughness={0.12} transparent opacity={0.76} />
+          </mesh>
+          <mesh position={[leafW / 2 - 0.06, 0, 0]}>
+            <boxGeometry args={[0.07, doorH - 0.12, 0.14]} />
+            <meshStandardMaterial color={color} emissive={color} emissiveIntensity={1.2} />
+          </mesh>
+        </group>
+
+        <group ref={rightMeshRef} position={[initRightX, 0, 0]}>
+          <mesh>
+            <boxGeometry args={[leafW, doorH - 0.12, 0.1]} />
+            <meshPhysicalMaterial color="#0b243b" metalness={0.45} roughness={0.12} transparent opacity={0.76} />
+          </mesh>
+          <mesh position={[-leafW / 2 + 0.06, 0, 0]}>
+            <boxGeometry args={[0.07, doorH - 0.12, 0.14]} />
+            <meshStandardMaterial color={color} emissive={color} emissiveIntensity={1.2} />
+          </mesh>
+        </group>
+      </group>
+    </>
+  );
+}
+
+// Unified Walkable Interior Building for all 18 Portfolio & City buildings
+function WalkableInteriorBuilding({ building: d, facade, sign, brickMats, nightAmount, isDistrict }) {
   const [bx, , bz] = d.position;
   const [w, h, depth] = d.size;
   const wallT = 0.6;
@@ -129,267 +236,177 @@ function WalkableInteriorBuilding({ district: d, facade, sign, brickMats, nightA
   const upperH = h - lobbyH;
   const windowGlow = THREE.MathUtils.lerp(0.18, 1.0, nightAmount);
   const isBrick = d.style === 'brick-university' || d.style === 'museum-rotunda';
-
-  // Rotate entire building group around its center so local +Z is ALWAYS the front entrance!
   const sideW = Math.max(2, (w - doorW) / 2);
 
   return (
-    <group position={[bx, 0, bz]} rotation={[0, d.doorYaw, 0]}>
-      {/* Walkable Interior Floor Slab */}
-      <RigidBody type="fixed">
-        <CuboidCollider args={[w / 2, 0.1, depth / 2]} position={[0, 0.05, 0]} />
-        <mesh position={[0, 0.1, 0]} receiveShadow>
-          <boxGeometry args={[w, 0.16, depth]} />
-          <meshStandardMaterial color="#0b1322" metalness={0.55} roughness={0.25} />
+    <group>
+      <AnimatedDoubleDoor building={d} doorW={doorW} doorH={doorH} wallT={wallT} />
+
+      <group position={[bx, 0, bz]} rotation={[0, d.doorYaw, 0]}>
+        {/* Flush Walkable Interior Floor Slab (top at y = +0.02m — zero step snag at threshold) */}
+        <RigidBody type="fixed">
+          <CuboidCollider args={[w / 2, 0.1, depth / 2]} position={[0, -0.08, 0]} />
+          <mesh position={[0, 0.01, 0]} receiveShadow>
+            <boxGeometry args={[w, 0.03, depth]} />
+            <meshStandardMaterial color="#1b263b" metalness={0.35} roughness={0.45} />
+          </mesh>
+        </RigidBody>
+
+        {/* Interior Accent Carpet & Wall Displays */}
+        <mesh position={[0, 0.032, -depth * 0.1]} receiveShadow>
+          <boxGeometry args={[Math.min(doorW - 0.4, w * 0.42), 0.015, depth * 0.68]} />
+          <meshStandardMaterial color="#152844" emissive={d.color} emissiveIntensity={0.28} metalness={0.35} roughness={0.4} />
         </mesh>
-      </RigidBody>
 
-      {/* Interior Accent Rug / Strip & Reception Hologram Desk */}
-      <mesh position={[0, 0.19, -depth * 0.18]} receiveShadow>
-        <boxGeometry args={[w * 0.55, 0.02, depth * 0.45]} />
-        <meshStandardMaterial color="#0f1e36" emissive={d.color} emissiveIntensity={0.22} metalness={0.4} roughness={0.35} />
-      </mesh>
-      {/* Interior Reception / Kiosk Pedestal */}
-      <RigidBody type="fixed">
-        <CuboidCollider args={[1.6, 0.6, 0.6]} position={[0, 0.75, -depth * 0.25]} />
-        <group position={[0, 0.18, -depth * 0.25]}>
-          <mesh position={[0, 0.55, 0]} castShadow receiveShadow>
-            <boxGeometry args={[3.2, 1.1, 1.1]} />
-            <meshStandardMaterial color="#111827" metalness={0.75} roughness={0.25} />
-          </mesh>
-          <mesh position={[0, 1.65, 0]}>
-            <boxGeometry args={[2.6, 0.9, 0.08]} />
-            <meshStandardMaterial color="#041524" emissive={d.color} emissiveIntensity={1.1} />
-          </mesh>
-          <mesh position={[0, 1.65, 0.05]}>
-            <planeGeometry args={[2.4, 0.75]} />
-            <meshBasicMaterial map={sign} />
-          </mesh>
-        </group>
-      </RigidBody>
+        <mesh position={[-w / 2 + 0.45, 2.5, 0]} rotation={[0, Math.PI / 2, 0]}>
+          <planeGeometry args={[depth * 0.52, 2.3]} />
+          <meshStandardMaterial color="#0f1f38" emissive={d.color} emissiveIntensity={0.55} />
+        </mesh>
+        <mesh position={[w / 2 - 0.45, 2.5, 0]} rotation={[0, -Math.PI / 2, 0]}>
+          <planeGeometry args={[depth * 0.52, 2.3]} />
+          <meshStandardMaterial color="#0f1f38" emissive={d.color} emissiveIntensity={0.55} />
+        </mesh>
 
-      {/* Interior Wall Display Panels & Building-Specific Holographic Modules */}
-      <mesh position={[-w / 2 + 0.45, 2.5, 0]} rotation={[0, Math.PI / 2, 0]}>
-        <planeGeometry args={[depth * 0.55, 2.4]} />
-        <meshStandardMaterial color="#081426" emissive={d.color} emissiveIntensity={0.45} />
-      </mesh>
-      <mesh position={[w / 2 - 0.45, 2.5, 0]} rotation={[0, -Math.PI / 2, 0]}>
-        <planeGeometry args={[depth * 0.55, 2.4]} />
-        <meshStandardMaterial color="#081426" emissive={d.color} emissiveIntensity={0.45} />
-      </mesh>
+        {/* Dedicated Interior Architecture, Rooms, Furniture & Interactive Objects */}
+        <BuildingInteriors building={d} sign={sign} />
 
-      {d.id === 'cybersecurity-center' && (
-        <group position={[0, 2.75, -depth * 0.25]}>
-          <mesh rotation={[Math.PI / 2, 0, 0]}>
-            <torusGeometry args={[1.4, 0.04, 8, 28]} />
-            <meshStandardMaterial color="#38bdf8" emissive="#38bdf8" emissiveIntensity={1.6} />
-          </mesh>
-          <mesh position={[-2.2, -0.4, 0.5]} rotation={[0, 0.4, 0]}>
-            <planeGeometry args={[1.7, 1.1]} />
-            <meshStandardMaterial color="#03121e" emissive="#0ea5e9" emissiveIntensity={0.9} />
-          </mesh>
-          <mesh position={[2.2, -0.4, 0.5]} rotation={[0, -0.4, 0]}>
-            <planeGeometry args={[1.7, 1.1]} />
-            <meshStandardMaterial color="#03121e" emissive="#0ea5e9" emissiveIntensity={0.9} />
-          </mesh>
-        </group>
-      )}
+        {/* Bright Architectural Interior Illumination (physically scaled for Three.js candela decay) */}
+        <pointLight position={[0, 4.7, 0]} intensity={isDistrict ? 95 : 75} distance={w * 1.8} decay={1.1} color="#f0f9ff" />
+        <pointLight position={[0, 3.6, depth * 0.22]} intensity={42} distance={w * 1.3} decay={1.1} color="#e0f2fe" />
 
-      {(d.id === 'project-dev-center' || d.id === 'research-lab') && (
-        <group position={[0, 2.9, -depth * 0.25]}>
-          <mesh>
-            <icosahedronGeometry args={[0.72, 0]} />
-            <meshStandardMaterial color={d.color} emissive={d.color} emissiveIntensity={1.5} wireframe />
+        {/* Ground Floor Perimeter Walls + Interior Ceiling + Upper Tower */}
+        <RigidBody type="fixed">
+          {/* Ceiling Slab (indoor camera raycast collider) */}
+          <CuboidCollider args={[w / 2, 0.15, depth / 2]} position={[0, lobbyH, 0]} />
+          <mesh position={[0, lobbyH, 0]} userData={{ camCollider: true }}>
+            <boxGeometry args={[w, 0.25, depth]} />
+            <meshStandardMaterial color="#0f172a" roughness={0.7} />
           </mesh>
-          <mesh rotation={[Math.PI / 2.4, 0.3, 0]}>
-            <torusGeometry args={[1.15, 0.035, 8, 24]} />
-            <meshStandardMaterial color={d.color} emissive={d.color} emissiveIntensity={1.3} />
-          </mesh>
-        </group>
-      )}
 
-      {(d.id === 'achievement-museum' || d.id === 'certification-hall') && (
-        <group>
-          {[-w * 0.28, w * 0.28].map((px, i) => (
-            <group key={i} position={[px, 0.18, 0.8]}>
-              <mesh position={[0, 0.65, 0]}>
-                <cylinderGeometry args={[0.42, 0.52, 1.3, 12]} />
-                <meshStandardMaterial color="#111827" metalness={0.75} roughness={0.25} />
+          {/* Back wall (-Z) */}
+          <CuboidCollider args={[w / 2, lobbyH / 2, wallT / 2]} position={[0, lobbyH / 2, -depth / 2 + wallT / 2]} />
+          <mesh position={[0, lobbyH / 2, -depth / 2 + wallT / 2]} castShadow receiveShadow userData={{ camCollider: true }}>
+            <boxGeometry args={[w, lobbyH, wallT]} />
+            <meshStandardMaterial color="#25334a" metalness={0.35} roughness={0.45} />
+          </mesh>
+
+          {/* Left & Right glass curtain walls */}
+          <CuboidCollider args={[wallT / 2, lobbyH / 2, depth / 2]} position={[-w / 2 + wallT / 2, lobbyH / 2, 0]} />
+          <mesh position={[-w / 2 + wallT / 2, lobbyH / 2, 0]} castShadow receiveShadow userData={{ camCollider: true }}>
+            <boxGeometry args={[wallT, lobbyH, depth]} />
+            <meshStandardMaterial color="#14233b" metalness={0.75} roughness={0.2} transparent opacity={0.82} />
+          </mesh>
+
+          <CuboidCollider args={[wallT / 2, lobbyH / 2, depth / 2]} position={[w / 2 - wallT / 2, lobbyH / 2, 0]} />
+          <mesh position={[w / 2 - wallT / 2, lobbyH / 2, 0]} castShadow receiveShadow userData={{ camCollider: true }}>
+            <boxGeometry args={[wallT, lobbyH, depth]} />
+            <meshStandardMaterial color="#14233b" metalness={0.75} roughness={0.2} transparent opacity={0.82} />
+          </mesh>
+
+          {/* Front Left & Right Wall Piers flanking animated doors */}
+          <CuboidCollider args={[sideW / 2, lobbyH / 2, wallT / 2]} position={[-(doorW / 2 + sideW / 2), lobbyH / 2, depth / 2 - wallT / 2]} />
+          <mesh position={[-(doorW / 2 + sideW / 2), lobbyH / 2, depth / 2 - wallT / 2]} castShadow receiveShadow userData={{ camCollider: true }}>
+            <boxGeometry args={[sideW, lobbyH, wallT]} />
+            <meshStandardMaterial color="#17243b" metalness={0.7} roughness={0.25} />
+          </mesh>
+
+          <CuboidCollider args={[sideW / 2, lobbyH / 2, wallT / 2]} position={[doorW / 2 + sideW / 2, lobbyH / 2, depth / 2 - wallT / 2]} />
+          <mesh position={[doorW / 2 + sideW / 2, lobbyH / 2, depth / 2 - wallT / 2]} castShadow receiveShadow userData={{ camCollider: true }}>
+            <boxGeometry args={[sideW, lobbyH, wallT]} />
+            <meshStandardMaterial color="#17243b" metalness={0.7} roughness={0.25} />
+          </mesh>
+
+          {/* Door Header Lintel */}
+          <CuboidCollider args={[doorW / 2, (lobbyH - doorH) / 2, wallT / 2]} position={[0, doorH + (lobbyH - doorH) / 2, depth / 2 - wallT / 2]} />
+          <mesh position={[0, doorH + (lobbyH - doorH) / 2, depth / 2 - wallT / 2]} castShadow userData={{ camCollider: true }}>
+            <boxGeometry args={[doorW, lobbyH - doorH, wallT]} />
+            <meshStandardMaterial color="#0f172a" metalness={0.8} roughness={0.25} />
+          </mesh>
+
+          {/* Upper Architectural Tower Floors (LOD) */}
+          <CuboidCollider args={[w / 2, upperH / 2, depth / 2]} position={[0, lobbyH + upperH / 2, 0]} />
+          <Detailed distances={[0, 125]}>
+            <group>
+              <mesh position={[0, lobbyH + upperH / 2, 0]} castShadow receiveShadow userData={{ camCollider: true }}>
+                <boxGeometry args={[w, upperH, depth]} />
+                {isBrick ? (
+                  <meshStandardMaterial
+                    map={brickMats.map}
+                    bumpMap={brickMats.bump}
+                    bumpScale={0.05}
+                    roughnessMap={brickMats.rough}
+                    color="#9ca3af"
+                  />
+                ) : (
+                  <meshStandardMaterial
+                    map={facade.map}
+                    emissiveMap={facade.emissiveMap}
+                    emissive="#ffffff"
+                    emissiveIntensity={windowGlow}
+                    metalness={0.65}
+                    roughness={0.25}
+                  />
+                )}
               </mesh>
-              <mesh position={[0, 1.75, 0]}>
-                <octahedronGeometry args={[0.35, 0]} />
-                <meshStandardMaterial color={d.color} emissive={d.color} emissiveIntensity={1.5} />
+              <mesh position={[0, lobbyH + 0.25, depth / 2 + 0.9]} castShadow>
+                <boxGeometry args={[doorW + 3.2, 0.35, 2.0]} />
+                <meshStandardMaterial color="#0f172a" metalness={0.8} roughness={0.2} />
+              </mesh>
+              <mesh position={[0, h + 1.3, 0]} castShadow>
+                <boxGeometry args={[w * 0.65, 2.6, depth * 0.65]} />
+                <meshStandardMaterial color="#111827" metalness={0.72} roughness={0.28} />
+              </mesh>
+              <mesh position={[w * 0.14, h + 4.4, 0]}>
+                <cylinderGeometry args={[0.08, 0.2, 4.0, 8]} />
+                <meshStandardMaterial color={d.color} emissive={d.color} emissiveIntensity={1.4} />
               </mesh>
             </group>
-          ))}
-        </group>
-      )}
-
-      {/* Interior Ceiling Light */}
-      <pointLight position={[0, 4.5, 0]} intensity={12} distance={w * 1.4} color="#e0f2fe" />
-
-      {/* Ground Floor Perimeter Walls with Open Walkable Front Doorway (+Z side) */}
-      <RigidBody type="fixed">
-        {/* Back wall (-Z) */}
-        <CuboidCollider args={[w / 2, lobbyH / 2, wallT / 2]} position={[0, lobbyH / 2, -depth / 2 + wallT / 2]} />
-        <mesh position={[0, lobbyH / 2, -depth / 2 + wallT / 2]} castShadow receiveShadow userData={{ camCollider: true }}>
-          <boxGeometry args={[w, lobbyH, wallT]} />
-          <meshStandardMaterial color="#131d31" metalness={0.5} roughness={0.4} />
-        </mesh>
-
-        {/* Left & Right glass curtain walls */}
-        <CuboidCollider args={[wallT / 2, lobbyH / 2, depth / 2]} position={[-w / 2 + wallT / 2, lobbyH / 2, 0]} />
-        <mesh position={[-w / 2 + wallT / 2, lobbyH / 2, 0]} castShadow receiveShadow userData={{ camCollider: true }}>
-          <boxGeometry args={[wallT, lobbyH, depth]} />
-          <meshStandardMaterial color="#14233b" metalness={0.75} roughness={0.2} transparent opacity={0.82} />
-        </mesh>
-
-        <CuboidCollider args={[wallT / 2, lobbyH / 2, depth / 2]} position={[w / 2 - wallT / 2, lobbyH / 2, 0]} />
-        <mesh position={[w / 2 - wallT / 2, lobbyH / 2, 0]} castShadow receiveShadow userData={{ camCollider: true }}>
-          <boxGeometry args={[wallT, lobbyH, depth]} />
-          <meshStandardMaterial color="#14233b" metalness={0.75} roughness={0.2} transparent opacity={0.82} />
-        </mesh>
-
-        {/* Front Left Wall Pier */}
-        <CuboidCollider args={[sideW / 2, lobbyH / 2, wallT / 2]} position={[-(doorW / 2 + sideW / 2), lobbyH / 2, depth / 2 - wallT / 2]} />
-        <mesh position={[-(doorW / 2 + sideW / 2), lobbyH / 2, depth / 2 - wallT / 2]} castShadow receiveShadow userData={{ camCollider: true }}>
-          <boxGeometry args={[sideW, lobbyH, wallT]} />
-          <meshStandardMaterial color="#17243b" metalness={0.7} roughness={0.25} />
-        </mesh>
-
-        {/* Front Right Wall Pier */}
-        <CuboidCollider args={[sideW / 2, lobbyH / 2, wallT / 2]} position={[doorW / 2 + sideW / 2, lobbyH / 2, depth / 2 - wallT / 2]} />
-        <mesh position={[doorW / 2 + sideW / 2, lobbyH / 2, depth / 2 - wallT / 2]} castShadow receiveShadow userData={{ camCollider: true }}>
-          <boxGeometry args={[sideW, lobbyH, wallT]} />
-          <meshStandardMaterial color="#17243b" metalness={0.7} roughness={0.25} />
-        </mesh>
-
-        {/* Door Lintel Header */}
-        <CuboidCollider args={[doorW / 2, (lobbyH - doorH) / 2, wallT / 2]} position={[0, doorH + (lobbyH - doorH) / 2, depth / 2 - wallT / 2]} />
-        <mesh position={[0, doorH + (lobbyH - doorH) / 2, depth / 2 - wallT / 2]} castShadow>
-          <boxGeometry args={[doorW, lobbyH - doorH, wallT]} />
-          <meshStandardMaterial color="#0f172a" metalness={0.8} roughness={0.25} />
-        </mesh>
-
-        {/* Upper Architectural Tower Floors (above lobby ceiling) */}
-        <CuboidCollider args={[w / 2, upperH / 2, depth / 2]} position={[0, lobbyH + upperH / 2, 0]} />
-        <Detailed distances={[0, 125]}>
-          <group>
-            <mesh position={[0, lobbyH + upperH / 2, 0]} castShadow receiveShadow userData={{ camCollider: true }}>
+            <mesh position={[0, lobbyH + upperH / 2, 0]}>
               <boxGeometry args={[w, upperH, depth]} />
-              {isBrick ? (
-                <meshStandardMaterial
-                  map={brickMats.map}
-                  bumpMap={brickMats.bump}
-                  bumpScale={0.05}
-                  roughnessMap={brickMats.rough}
-                  color="#9ca3af"
-                />
-              ) : (
-                <meshStandardMaterial
-                  map={facade.map}
-                  emissiveMap={facade.emissiveMap}
-                  emissive="#ffffff"
-                  emissiveIntensity={windowGlow}
-                  metalness={0.65}
-                  roughness={0.25}
-                />
-              )}
+              <meshStandardMaterial color="#131c2e" roughness={0.6} />
             </mesh>
-            {/* Architectural Canopy & Crown */}
-            <mesh position={[0, lobbyH + 0.25, depth / 2 + 0.9]} castShadow>
-              <boxGeometry args={[doorW + 3.2, 0.35, 2.0]} />
-              <meshStandardMaterial color="#0f172a" metalness={0.8} roughness={0.2} />
-            </mesh>
-            <mesh position={[0, h + 1.3, 0]} castShadow>
-              <boxGeometry args={[w * 0.65, 2.6, depth * 0.65]} />
-              <meshStandardMaterial color="#111827" metalness={0.72} roughness={0.28} />
-            </mesh>
-            <mesh position={[w * 0.14, h + 4.4, 0]}>
-              <cylinderGeometry args={[0.08, 0.2, 4.0, 8]} />
-              <meshStandardMaterial color={d.color} emissive={d.color} emissiveIntensity={1.4} />
-            </mesh>
-          </group>
-          {/* LOD Low-Detail Far Silhouette */}
-          <mesh position={[0, lobbyH + upperH / 2, 0]}>
-            <boxGeometry args={[w, upperH, depth]} />
-            <meshStandardMaterial color="#131c2e" roughness={0.6} />
-          </mesh>
-        </Detailed>
-      </RigidBody>
+          </Detailed>
+        </RigidBody>
 
-      {/* Exterior Illuminated Entrance Ring & Sign */}
-      <mesh position={[0, 6.6, depth / 2 + 0.35]}>
-        <planeGeometry args={[Math.min(w - 1, 13), 3.1]} />
-        <meshBasicMaterial map={sign} />
-      </mesh>
-      <mesh position={[0, 0.04, depth / 2 + 2.2]} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[1.4, 1.9, 32]} />
-        <meshStandardMaterial color={d.color} emissive={d.color} emissiveIntensity={1.6} side={THREE.DoubleSide} />
-      </mesh>
+        {/* Illuminated Entrance Signage & Threshold Marker */}
+        <mesh position={[0, 6.6, depth / 2 + 0.35]}>
+          <planeGeometry args={[Math.min(w - 1, 13), 3.1]} />
+          <meshBasicMaterial map={sign} />
+        </mesh>
+        <mesh position={[0, 0.04, depth / 2 + 2.0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <ringGeometry args={[1.2, 1.65, 28]} />
+          <meshStandardMaterial color={d.color} emissive={d.color} emissiveIntensity={1.5} side={THREE.DoubleSide} />
+        </mesh>
+      </group>
     </group>
   );
 }
 
 export default function ArchitecturalBuildings({ brickMats, nightAmount }) {
-  const districtVisuals = useMemo(() => {
-    return DISTRICTS.map((d) => ({
-      district: d,
-      facade: createSkyscraperFacadeTextures(d.color, d.style === 'brick-university' ? 'apartment' : 'glass'),
-      sign: createBillboardTexture(d.name.toUpperCase(), d.subtitle, d.color),
+  const visuals = useMemo(() => {
+    return ALL_BUILDINGS.map((b, idx) => ({
+      building: b,
+      isDistrict: idx < 8,
+      facade: createSkyscraperFacadeTextures(
+        b.color || (idx % 2 === 0 ? '#38bdf8' : '#fbbf24'),
+        b.style === 'brick-university' || b.style === 'apartment' ? 'apartment' : 'glass'
+      ),
+      sign: createBillboardTexture(b.name.toUpperCase(), b.subtitle || 'SHADOW PROTOCOL DISTRICT', b.color || '#38bdf8'),
     }));
   }, []);
-
-  const fillerVisuals = useMemo(() => {
-    return CITY_FILLER_BUILDINGS.map((b, i) => ({
-      ...b,
-      facade: createSkyscraperFacadeTextures(i % 2 === 0 ? '#38bdf8' : '#fbbf24', b.style === 'apartment' ? 'apartment' : 'glass'),
-    }));
-  }, []);
-
-  const windowGlow = THREE.MathUtils.lerp(0.16, 0.95, nightAmount);
 
   return (
     <group>
-      {districtVisuals.map((item) => (
+      {visuals.map((item) => (
         <WalkableInteriorBuilding
-          key={item.district.id}
-          district={item.district}
+          key={item.building.id}
+          building={item.building}
+          isDistrict={item.isDistrict}
           facade={item.facade}
           sign={item.sign}
           brickMats={brickMats}
           nightAmount={nightAmount}
         />
-      ))}
-
-      {/* Background Urban Offices, Apartments & Shops with LOD */}
-      {fillerVisuals.map((b, idx) => (
-        <RigidBody key={idx} type="fixed">
-          <CuboidCollider args={[b.size[0] / 2, b.size[1] / 2, b.size[2] / 2]} position={[b.pos[0], b.size[1] / 2, b.pos[2]]} />
-          <Detailed distances={[0, 125]}>
-            <group position={b.pos}>
-              <mesh position={[0, b.size[1] / 2, 0]} castShadow receiveShadow userData={{ camCollider: true }}>
-                <boxGeometry args={b.size} />
-                <meshStandardMaterial
-                  map={b.facade.map}
-                  emissiveMap={b.facade.emissiveMap}
-                  emissive="#ffffff"
-                  emissiveIntensity={windowGlow}
-                  metalness={0.55}
-                  roughness={0.32}
-                />
-              </mesh>
-              <mesh position={[0, b.size[1] + 1.1, 0]}>
-                <boxGeometry args={[b.size[0] * 0.65, 2.2, b.size[2] * 0.65]} />
-                <meshStandardMaterial color="#111827" metalness={0.7} roughness={0.35} />
-              </mesh>
-            </group>
-            <mesh position={[b.pos[0], b.size[1] / 2, b.pos[2]]}>
-              <boxGeometry args={b.size} />
-              <meshStandardMaterial color="#131c2c" roughness={0.7} />
-            </mesh>
-          </Detailed>
-        </RigidBody>
       ))}
     </group>
   );

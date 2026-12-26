@@ -75,6 +75,7 @@ export default function OpenWorldCanvas({
   onPerfSample,
   onOpenDistrict,
   onOpenCert,
+  onCityInteract,
   onLoadingProgress,
   mobileInputRef,
 }) {
@@ -132,6 +133,7 @@ export default function OpenWorldCanvas({
                 certFramesMetaRef={certFramesMetaRef}
                 onOpenDistrict={onOpenDistrict}
                 onOpenCert={onOpenCert}
+                onCityInteract={onCityInteract}
                 onTelemetry={onTelemetry}
                 mobileInputRef={mobileInputRef}
                 cameraSensitivity={cameraSensitivity}

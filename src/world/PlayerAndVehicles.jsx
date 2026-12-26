@@ -4,8 +4,16 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useAnimations, useGLTF, useTexture } from '@react-three/drei';
 import { CapsuleCollider, CuboidCollider, RigidBody, useRapier } from '@react-three/rapier';
 import { SkeletonUtils } from 'three-stdlib';
-import { CITY_BOUNDS, DISTRICTS } from '../data/districts';
+import { ALL_BUILDINGS, CITY_BOUNDS, DISTRICTS } from '../data/districts';
 import { shadowAudio } from './audioEngine';
+import {
+  findBuildingContainingPoint,
+  getBuildingDoorWorldPos,
+  getDoorState,
+  setDoorOpen,
+  stepBuildingDoors,
+  triggerInteriorProp,
+} from './buildingRegistry';
 
 function CyberMotorcycle() {
   const [carbonMap, carbonNorm] = useTexture(['/textures/Carbon.png', '/textures/Carbon_Normal.png']);
@@ -103,6 +111,7 @@ export default function PlayerAndVehicles({
   certFramesMetaRef,
   onOpenDistrict,
   onOpenCert,
+  onCityInteract,
   onTelemetry,
   mobileInputRef,
   cameraSensitivity = 1,
@@ -158,6 +167,7 @@ export default function PlayerAndVehicles({
     smoothLook: new THREE.Vector3(initialPlayerPos?.[0] || 0, 1.5, initialPlayerPos?.[2] || 8),
     onGround: true,
     stamina: 100,
+    indoorBlend: 0,
     inVehicle: null,
     carPos: new THREE.Vector3(10, 0.2, 12),
     carYaw: Math.PI,
@@ -187,15 +197,13 @@ export default function PlayerAndVehicles({
     if (d && playerRbRef.current) {
       const s = stateRef.current;
       s.inVehicle = null;
-      const dx = d.position[0] - d.portal[0];
-      const dz = d.position[2] - d.portal[2];
-      const len = Math.hypot(dx, dz) || 1;
-      const tx = d.portal[0] - (dx / len) * 2.5;
-      const tz = d.portal[2] - (dz / len) * 2.5;
+      const localZ = d.size[2] / 2 + 4.2;
+      const tx = d.position[0] + localZ * Math.sin(d.doorYaw);
+      const tz = d.position[2] + localZ * Math.cos(d.doorYaw);
       playerRbRef.current.setTranslation({ x: tx, y: 1.2, z: tz }, true);
       playerRbRef.current.setLinvel({ x: 0, y: 0, z: 0 }, true);
-      s.yaw = Math.atan2(dx, dz);
-      s.camYaw = s.yaw + Math.PI;
+      s.yaw = d.doorYaw + Math.PI;
+      s.camYaw = d.doorYaw;
     }
     onTeleportHandled?.();
   }, [teleportRequest, onTeleportHandled]);
@@ -207,18 +215,38 @@ export default function PlayerAndVehicles({
       const s = stateRef.current;
 
       for (const cf of certFramesMetaRef.current || []) {
-        if (Math.hypot(pPos.x - cf.x, pPos.z - cf.z) < 3.4) {
+        if (Math.hypot(pPos.x - cf.x, pPos.z - cf.z) < 3.1) {
           return { type: 'cert', cert: cf.cert };
         }
       }
 
-      // Check BOTH exterior portal AND walkable building interior reception desk!
-      for (const d of DISTRICTS) {
-        const nearPortal = Math.hypot(pPos.x - d.portal[0], pPos.z - d.portal[2]) < 4.4;
-        const nearInterior = Math.hypot(pPos.x - d.position[0], pPos.z - d.position[2]) < 7.5;
-        if (nearPortal || nearInterior) {
-          return { type: 'district', district: d, inside: nearInterior };
+      const insideBuilding = findBuildingContainingPoint(pPos.x, pPos.y, pPos.z);
+
+      // 1. Check closed animated doorways (outside OR inside exit threshold)
+      if (!s.inVehicle) {
+        for (const b of ALL_BUILDINGS) {
+          const doorPos = getBuildingDoorWorldPos(b);
+          const distDoor = Math.hypot(pPos.x - doorPos.x, pPos.z - doorPos.z);
+          if (distDoor < 4.4) {
+            const st = getDoorState(b.id);
+            if (!st.isOpen) {
+              return {
+                type: 'door',
+                building: b,
+                isInside: Boolean(insideBuilding && insideBuilding.id === b.id),
+              };
+            }
+          }
         }
+      }
+
+      // 2. Inside a building: interact with central terminal, exhibits, or furnished room props
+      if (insideBuilding) {
+        const isPortfolioDistrict = DISTRICTS.some((d) => d.id === insideBuilding.id);
+        if (isPortfolioDistrict) {
+          return { type: 'district', district: insideBuilding, inside: true };
+        }
+        return { type: 'city-prop', building: insideBuilding, inside: true };
       }
 
       if (!s.inVehicle) {
@@ -269,12 +297,26 @@ export default function PlayerAndVehicles({
         toggleVehicle(nearby.vehicle);
         return;
       }
+      if (nearby.type === 'door') {
+        setDoorOpen(nearby.building.id, true);
+        shadowAudio.playChime('door');
+        return;
+      }
+      if (nearby.type === 'city-prop') {
+        triggerInteriorProp(nearby.building.id);
+        shadowAudio.playChime('interact');
+        onCityInteract?.(nearby.building);
+        return;
+      }
       shadowAudio.playChime('interact');
       if (document.pointerLockElement === gl.domElement) {
         document.exitPointerLock?.();
       }
       if (nearby.type === 'cert') onOpenCert?.(nearby.cert);
-      if (nearby.type === 'district') onOpenDistrict?.(nearby.district);
+      if (nearby.type === 'district') {
+        triggerInteriorProp(nearby.district.id);
+        onOpenDistrict?.(nearby.district);
+      }
     };
 
     const onKeyDown = (e) => {
@@ -573,22 +615,29 @@ export default function PlayerAndVehicles({
       soldierVisualRef.current.visible = !s.inVehicle;
     }
 
-    // Update shared playerPosRef for NPCs & Traffic AI
+    // Update shared playerPosRef & step animated building doors (auto-closing behind player)
     const pNow = pRb.translation();
     if (playerPosRef?.current) {
       playerPosRef.current.set(pNow.x, pNow.y, pNow.z);
     }
+    stepBuildingDoors(dt, pNow);
 
-    // Critically-damped third-person shoulder camera + raycast wall collision
+    // Seamless Indoor/Outdoor third-person shoulder camera + ceiling clamp + raycast wall collision
+    const insideBuilding = findBuildingContainingPoint(pNow.x, pNow.y, pNow.z);
+    s.indoorBlend = THREE.MathUtils.lerp(s.indoorBlend || 0, insideBuilding ? 1 : 0, Math.min(1, dt * 6));
+
     const desiredLook = new THREE.Vector3(pNow.x, pNow.y + 0.8, pNow.z);
     s.smoothLook.lerp(desiredLook, reducedMotion ? 1 : Math.min(1, dt * 15));
 
-    const desiredDist = s.inVehicle ? s.camDist + 2.2 : s.camDist;
-    const horiz = Math.cos(s.camPitch) * desiredDist;
-    const vert = Math.sin(s.camPitch) * desiredDist;
+    const outdoorDist = s.inVehicle ? s.camDist + 2.2 : s.camDist;
+    const desiredDist = THREE.MathUtils.lerp(outdoorDist, Math.min(s.camDist, 3.65), s.indoorBlend);
+    const activePitch = THREE.MathUtils.lerp(s.camPitch, Math.min(s.camPitch, 0.34), s.indoorBlend);
+    const horiz = Math.cos(activePitch) * desiredDist;
+    const vert = Math.sin(activePitch) * desiredDist;
+    const maxCamY = THREE.MathUtils.lerp(42, 4.65, s.indoorBlend);
     const idealCamPos = new THREE.Vector3(
       s.smoothLook.x + Math.sin(s.camYaw) * horiz,
-      Math.max(1.0, s.smoothLook.y + vert),
+      Math.min(maxCamY, Math.max(1.0, s.smoothLook.y + vert)),
       s.smoothLook.z + Math.cos(s.camYaw) * horiz
     );
 
@@ -614,10 +663,14 @@ export default function PlayerAndVehicles({
       const nearby = s.findNearby?.() || null;
 
       let currentZone = 'Central Cyber Park';
-      for (const d of DISTRICTS) {
-        if (Math.hypot(pNow.x - d.position[0], pNow.z - d.position[2]) < 24) {
-          currentZone = d.name;
-          break;
+      if (insideBuilding) {
+        currentZone = `${insideBuilding.name} (Indoor)`;
+      } else {
+        for (const d of DISTRICTS) {
+          if (Math.hypot(pNow.x - d.position[0], pNow.z - d.position[2]) < 24) {
+            currentZone = d.name;
+            break;
+          }
         }
       }
 

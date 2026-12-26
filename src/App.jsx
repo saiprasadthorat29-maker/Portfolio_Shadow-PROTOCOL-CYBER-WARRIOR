@@ -77,6 +77,7 @@ export default function App() {
     Array.isArray(savedInitial.completedMissions) ? savedInitial.completedMissions : []
   );
   const [missionToast, setMissionToast] = useState(null);
+  const [cityNotice, setCityNotice] = useState(null);
   const [initialPlayerPos, setInitialPlayerPos] = useState(() =>
     Array.isArray(savedInitial.playerLastPos) && savedInitial.playerLastPos.length === 3
       ? savedInitial.playerLastPos
@@ -212,6 +213,11 @@ export default function App() {
     [completeMissionByDistrict]
   );
 
+  const handleCityInteract = useCallback((building) => {
+    setCityNotice(building);
+    setTimeout(() => setCityNotice((cur) => (cur?.id === building.id ? null : cur)), 4200);
+  }, []);
+
   const handleOpenCert = useCallback(
     (cert) => {
       setActiveCert(cert);
@@ -326,6 +332,7 @@ export default function App() {
               onPerfSample={setPerfStats}
               onOpenDistrict={handleOpenDistrict}
               onOpenCert={handleOpenCert}
+              onCityInteract={handleCityInteract}
               onLoadingProgress={setLoadState}
               mobileInputRef={mobileInputRef}
             />
@@ -337,6 +344,7 @@ export default function App() {
             clockState={clockState}
             completedMissions={completedMissions}
             missionToast={missionToast}
+            cityNotice={cityNotice}
             perfStats={perfStats}
             showPerf={showPerf}
             audioMuted={audioMuted}

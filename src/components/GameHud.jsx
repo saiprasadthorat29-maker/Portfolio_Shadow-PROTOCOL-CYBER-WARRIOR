@@ -25,6 +25,7 @@ export default function GameHud({
   clockState,
   completedMissions,
   missionToast,
+  cityNotice,
   perfStats,
   showPerf,
   audioMuted,
@@ -107,9 +108,9 @@ export default function GameHud({
   return (
     <div className="sp-hud">
       {/* Top Row: Minimal GTA HUD */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, minWidth: 0 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, minWidth: 0 }}>
         {/* Top-Left: Player Status + Active Mission Objective */}
-        <div className="sp-hud-left" style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 310, minWidth: 0 }}>
+        <div className="sp-hud-left" style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 260, minWidth: 0 }}>
           <div className="sp-glass sp-interactive" style={{ padding: '9px 13px', borderRadius: 12, display: 'flex', alignItems: 'center', gap: 10 }}>
             <img
               src={BRANDING.avatarUrl}
@@ -195,10 +196,10 @@ export default function GameHud({
         </div>
 
         {/* Center Top: District Location Indicator + Vehicle Speedometer */}
-        <div className="sp-hide-mobile" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 7 }}>
-          <div className="sp-glass" style={{ padding: '6px 15px', borderRadius: 99, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <MapPin size={13} color="#00f5d4" />
-            <span className="sp-font-display" style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.09em' }}>
+        <div className="sp-hide-mobile" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 7, flexShrink: 1, minWidth: 0 }}>
+          <div className="sp-glass" style={{ padding: '8px 14px', borderRadius: 12, display: 'flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap', lineHeight: 1.45 }}>
+            <MapPin size={13} color="#00f5d4" style={{ flexShrink: 0 }} />
+            <span className="sp-font-display" style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '0.06em', display: 'inline-block' }}>
               {(telemetry.currentZone || 'Central Cyber Park').toUpperCase()}
             </span>
           </div>
@@ -237,17 +238,17 @@ export default function GameHud({
             >
               {audioMuted ? <VolumeX size={14} color="#f59e0b" /> : <Volume2 size={14} color="#00f5d4" />}
             </button>
-            <button className="sp-btn sp-interactive" style={{ padding: '7px 10px' }} onClick={onOpenAdmin} title="Admin LinkedIn & Resume Sync">
-              <ShieldCheck size={14} color="#00f5d4" /> <span className="sp-hide-mobile">Admin</span>
+            <button className="sp-btn sp-interactive" style={{ padding: '6px 9px' }} onClick={onOpenAdmin} title="Admin LinkedIn & Resume Sync">
+              <ShieldCheck size={13} color="#00f5d4" /> <span className="sp-hide-mobile">Admin</span>
             </button>
-            <button className="sp-btn sp-interactive" style={{ padding: '7px 11px' }} onClick={onOpenDirectory} title="Conventional Portfolio Navigation [N]">
-              <Layers size={14} color="#38bdf8" /> <span className="sp-hide-mobile">Portfolio</span>
+            <button className="sp-btn sp-interactive" style={{ padding: '6px 9px' }} onClick={onOpenDirectory} title="Conventional Portfolio Navigation [N]">
+              <Layers size={13} color="#38bdf8" /> <span className="sp-hide-mobile">Portfolio</span>
             </button>
-            <button className="sp-btn sp-interactive" style={{ padding: '7px 11px' }} onClick={onOpenMap} title="Open City Map [M]">
-              <MapIcon size={14} /> <span className="sp-hide-mobile">Map [M]</span>
+            <button className="sp-btn sp-interactive" style={{ padding: '6px 9px' }} onClick={onOpenMap} title="Open City Map [M]">
+              <MapIcon size={13} /> <span className="sp-hide-mobile">Map [M]</span>
             </button>
-            <button className="sp-btn sp-interactive" style={{ padding: '7px 11px' }} onClick={onOpenPause} title="Pause & Settings [Esc]">
-              <Pause size={14} /> <span className="sp-hide-mobile">Pause</span>
+            <button className="sp-btn sp-interactive" style={{ padding: '6px 9px' }} onClick={onOpenPause} title="Pause & Settings [Esc]">
+              <Pause size={13} /> <span className="sp-hide-mobile">Pause</span>
             </button>
           </div>
 
@@ -317,6 +318,30 @@ export default function GameHud({
         </div>
       )}
 
+      {/* Interior Station Interaction Notice */}
+      {!missionToast && cityNotice && (
+        <div
+          className="sp-glass"
+          style={{
+            position: 'fixed',
+            top: 86,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            padding: '10px 18px',
+            borderRadius: 12,
+            borderColor: cityNotice.color || '#00f5d4',
+            background: 'rgba(8, 14, 28, 0.94)',
+            maxWidth: 'min(92vw, 480px)',
+            zIndex: 25,
+          }}
+        >
+          <div className="sp-font-mono" style={{ fontSize: 10.5, color: cityNotice.color || '#00f5d4' }}>
+            {cityNotice.name.toUpperCase()} // {cityNotice.stationLabel}
+          </div>
+          <div style={{ fontSize: 13, color: '#eef6ff', marginTop: 2 }}>{cityNotice.stationMessage}</div>
+        </div>
+      )}
+
       {/* Minimal Bottom Controls Hint (Desktop only, hidden when Touch Pad active) */}
       {!showTouchControls && (
         <div className="sp-hide-mobile" style={{ display: 'flex', justifyContent: 'center' }}>
@@ -340,7 +365,13 @@ export default function GameHud({
         <button className="sp-interact-prompt" onClick={onTriggerInteract}>
           <span className="sp-keycap">{nearby.type === 'vehicle' ? 'F' : 'E'}</span>
           <span style={{ color: '#eef6ff' }}>
-            {nearby.type === 'cert'
+            {nearby.type === 'door'
+              ? nearby.isInside
+                ? `OPEN DOOR TO EXIT (${nearby.building.name.toUpperCase()})`
+                : `OPEN DOOR — ${nearby.building.name.toUpperCase()}`
+              : nearby.type === 'city-prop'
+              ? `INTERACT: ${nearby.building.stationLabel}`
+              : nearby.type === 'cert'
               ? `INSPECT CERTIFICATE: ${nearby.cert.title}`
               : nearby.type === 'vehicle'
               ? nearby.label

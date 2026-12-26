@@ -111,14 +111,19 @@ class ShadowAudioEngine {
   playChime(type = 'interact') {
     if (!this.started || this.muted || !this.ctx) return;
     const now = this.ctx.currentTime;
-    const freqs = type === 'mission' ? [523.25, 659.25, 783.99, 1046.5] : [440, 660];
+    const freqs =
+      type === 'mission'
+        ? [523.25, 659.25, 783.99, 1046.5]
+        : type === 'door'
+        ? [310, 465]
+        : [440, 660];
     freqs.forEach((f, idx) => {
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
-      osc.type = 'triangle';
+      osc.type = type === 'door' ? 'sine' : 'triangle';
       const t0 = now + idx * 0.07;
       osc.frequency.setValueAtTime(f, t0);
-      gain.gain.setValueAtTime(0.14, t0);
+      gain.gain.setValueAtTime(type === 'door' ? 0.1 : 0.14, t0);
       gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.26);
       osc.connect(gain);
       gain.connect(this.master);
