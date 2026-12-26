@@ -19,6 +19,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { CERTIFICATION_CATEGORIES } from '../data/portfolioData';
+import { renderPdfFileToPreview } from '../utils/pdfPreview';
 
 const inputStyle = {
   width: '100%',
@@ -204,6 +205,8 @@ export function CertificatesCrudManager({ profile, onApplyChange, onUploadFile, 
   const [catFilter, setCatFilter] = useState('All');
   const [editingId, setEditingId] = useState(null);
   const [draftFile, setDraftFile] = useState(null);
+  const [draftPreview, setDraftPreview] = useState(null);
+  const [renderingPdf, setRenderingPdf] = useState(false);
   const [formError, setFormError] = useState(null);
   const [form, setForm] = useState({
     title: '',
@@ -239,6 +242,8 @@ export function CertificatesCrudManager({ profile, onApplyChange, onUploadFile, 
   const resetForm = () => {
     setEditingId(null);
     setDraftFile(null);
+    setDraftPreview(null);
+    setRenderingPdf(false);
     setFormError(null);
     setForm({
       title: '',
@@ -260,6 +265,7 @@ export function CertificatesCrudManager({ profile, onApplyChange, onUploadFile, 
   const startEdit = (cert) => {
     setEditingId(cert.id);
     setDraftFile(null);
+    setDraftPreview(cert.thumbnailUrl ? { dataUrl: cert.thumbnailUrl, previewFile: null } : null);
     setForm({
       title: cert.title || '',
       issuer: cert.issuer || '',
@@ -275,6 +281,32 @@ export function CertificatesCrudManager({ profile, onApplyChange, onUploadFile, 
       fileType: cert.fileType || 'image',
       sourceFilename: cert.sourceFilename || '',
     });
+  };
+
+  const handleSelectCertFile = async (e) => {
+    const file = e.target.files?.[0] || null;
+    setDraftFile(file);
+    setFormError(null);
+    if (!file) {
+      setDraftPreview(null);
+      return;
+    }
+    if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+      setRenderingPdf(true);
+      try {
+        const rendered = await renderPdfFileToPreview(file);
+        setDraftPreview(rendered);
+      } catch (err) {
+        setFormError(err?.message || 'Unable to render PDF preview photo.');
+        setDraftPreview(null);
+      } finally {
+        setRenderingPdf(false);
+      }
+    } else {
+      const reader = new FileReader();
+      reader.onload = () => setDraftPreview({ dataUrl: reader.result, previewFile: null });
+      reader.readAsDataURL(file);
+    }
   };
 
   const handleSave = async (asDraft) => {
@@ -293,9 +325,24 @@ export function CertificatesCrudManager({ profile, onApplyChange, onUploadFile, 
 
       if (draftFile) {
         const up = await onUploadFile(draftFile, 'certificates');
+        let resolvedThumb = up.fileType === 'image' ? up.fileUrl : form.thumbnailUrl || '';
+
+        if (up.fileType === 'pdf') {
+          let previewObj = draftPreview;
+          if (!previewObj?.previewFile) {
+            previewObj = await renderPdfFileToPreview(draftFile).catch(() => null);
+          }
+          if (previewObj?.previewFile) {
+            const thumbUp = await onUploadFile(previewObj.previewFile, 'certificates').catch(() => null);
+            resolvedThumb = thumbUp?.fileUrl || previewObj.dataUrl || resolvedThumb;
+          } else if (previewObj?.dataUrl) {
+            resolvedThumb = previewObj.dataUrl;
+          }
+        }
+
         fileMeta = {
           fileUrl: up.fileUrl,
-          thumbnailUrl: up.fileType === 'image' ? up.fileUrl : form.thumbnailUrl || '/assets/profile-avatar.jpg',
+          thumbnailUrl: resolvedThumb || '/assets/profile-avatar.jpg',
           fileType: up.fileType,
           sourceFilename: up.sourceFilename,
         };
@@ -367,18 +414,39 @@ export function CertificatesCrudManager({ profile, onApplyChange, onUploadFile, 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           <label className="sp-btn">
             <Upload size={14} /> {draftFile ? draftFile.name : editingId ? 'Replace Certificate File (PDF/Image)' : 'Upload Certificate File (PDF/Image) *'}
-            <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" onChange={(e) => setDraftFile(e.target.files?.[0] || null)} style={{ display: 'none' }} />
+            <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" onChange={handleSelectCertFile} style={{ display: 'none' }} />
           </label>
-          <button type="button" disabled={busy} className="sp-btn" onClick={() => handleSave(true)}>
+          <button type="button" disabled={busy || renderingPdf} className="sp-btn" onClick={() => handleSave(true)}>
             <Save size={14} /> Stage Draft
           </button>
-          <button type="button" disabled={busy} className="sp-btn sp-btn-primary" onClick={() => handleSave(false)}>
-            <Award size={14} /> {editingId ? 'Update & Publish' : 'Add & Publish'}
+          <button type="button" disabled={busy || renderingPdf} className="sp-btn sp-btn-primary" onClick={() => handleSave(false)}>
+            <Award size={14} /> {renderingPdf ? 'Rendering PDF Preview...' : editingId ? 'Update & Publish' : 'Add & Publish'}
           </button>
           {editingId && (
             <button type="button" className="sp-btn" onClick={resetForm}>Cancel Edit</button>
           )}
         </div>
+        {(renderingPdf || draftPreview?.dataUrl) && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 10px', borderRadius: 10, background: '#050b16', border: '1px solid rgba(16, 185, 129, 0.35)' }}>
+            {renderingPdf ? (
+              <span className="sp-font-mono" style={{ fontSize: 11.5, color: '#00f5d4' }}>Rendering PDF Page-1 preview photo...</span>
+            ) : (
+              <>
+                <img
+                  src={draftPreview.dataUrl}
+                  alt="Uploaded Certificate Preview"
+                  style={{ width: 92, height: 64, objectFit: 'cover', borderRadius: 6, border: '1px solid rgba(0,245,212,0.4)' }}
+                />
+                <div style={{ fontSize: 12, color: '#cbd5e1' }}>
+                  <div className="sp-font-mono" style={{ fontSize: 10.5, color: '#10b981' }}>
+                    CERTIFICATE PREVIEW PHOTO READY
+                  </div>
+                  <div>This preview photo displays in Admin, Certificate Museum, 3D Hologram Frames &amp; Viewer.</div>
+                </div>
+              </>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Search & Filter Certificate Catalog */}
@@ -395,9 +463,14 @@ export function CertificatesCrudManager({ profile, onApplyChange, onUploadFile, 
 
       <div style={{ display: 'grid', gap: 10, maxHeight: 380, overflowY: 'auto' }}>
         {filtered.map((cert) => (
-          <div key={cert.id} style={{ ...cardStyle, padding: 12, gridTemplateColumns: '1fr auto', alignItems: 'center' }}>
+          <div key={cert.id} style={{ ...cardStyle, padding: 12, gridTemplateColumns: '68px 1fr auto', alignItems: 'center', gap: 12 }}>
+            <img
+              src={cert.thumbnailUrl || '/assets/profile-avatar.jpg'}
+              alt={cert.title}
+              style={{ width: 68, height: 48, objectFit: 'cover', borderRadius: 6, border: '1px solid rgba(16,185,129,0.35)', background: '#040812' }}
+            />
             <div>
-              <div className="sp-font-mono" style={{ fontSize: 10.5, color: '#10b981' }}>{cert.category} • {cert.issueDate}</div>
+              <div className="sp-font-mono" style={{ fontSize: 10.5, color: '#10b981' }}>{cert.category} • {cert.issueDate} • {(cert.fileType || 'img').toUpperCase()}</div>
               <strong style={{ fontSize: 14 }}>{cert.title}</strong>
               <div style={{ fontSize: 12.5, color: '#9ab0c9' }}>
                 {cert.issuer} {cert.credentialId ? `• ID: ${cert.credentialId}` : ''}
@@ -966,10 +1039,27 @@ export function CareerSkillsCrudManager({ profile, onApplyChange, onUploadFile, 
   );
 }
 
-// 6. 3D BUILDINGS, NAMES, INTERIORS & DISPLAYED CONTENT MANAGER
-export function BuildingsCrudManager({ allBuildings, profile, onApplyChange, busy }) {
+// 6. 3D BUILDINGS, CREATE NEW BUILDING, NAMES, INTERIORS & DISPLAYED CONTENT MANAGER
+export function BuildingsCrudManager({ allBuildings, profile, onApplyChange, onRequestDelete, busy }) {
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState(allBuildings[0]?.id || 'command-center');
+  const [showCreate, setShowCreate] = useState(false);
+
+  const [newB, setNewB] = useState({
+    name: '',
+    shortName: '',
+    subtitle: '',
+    style: 'glass-tower',
+    color: '#00f5d4',
+    posX: '88',
+    posZ: '-58',
+    width: '16',
+    height: '26',
+    depth: '16',
+    doorYaw: '0',
+    stationLabel: 'CUSTOM BUILDING TERMINAL',
+    stationMessage: 'Welcome to this custom SHADOW PROTOCOL facility.',
+  });
 
   const selected = allBuildings.find((b) => b.id === selectedId) || allBuildings[0];
   const [form, setForm] = useState({
@@ -997,20 +1087,80 @@ export function BuildingsCrudManager({ allBuildings, profile, onApplyChange, bus
     !search.trim() || b.name.toLowerCase().includes(search.trim().toLowerCase())
   );
 
+  const handleCreateBuilding = (asDraft) => {
+    if (!newB.name.trim()) return;
+    const x = Math.max(-105, Math.min(105, Number(newB.posX) || 0));
+    const z = Math.max(-105, Math.min(105, Number(newB.posZ) || 0));
+    const w = Math.max(10, Math.min(34, Number(newB.width) || 16));
+    const h = Math.max(12, Math.min(60, Number(newB.height) || 26));
+    const d = Math.max(10, Math.min(34, Number(newB.depth) || 16));
+    const yaw = Number(newB.doorYaw) || 0;
+    const id = `custom-bldg-${Date.now()}`;
+
+    const record = {
+      id,
+      isCustom: true,
+      name: newB.name.trim(),
+      shortName: (newB.shortName.trim() || newB.name.trim().slice(0, 12)).toUpperCase(),
+      subtitle: newB.subtitle.trim() || 'SHADOW PROTOCOL CUSTOM FACILITY',
+      color: newB.color || '#00f5d4',
+      style: newB.style || 'glass-tower',
+      position: [x, 0, z],
+      size: [w, h, d],
+      portal: [x + (d / 2 + 4) * Math.sin(yaw), 0, z + (d / 2 + 4) * Math.cos(yaw)],
+      doorYaw: yaw,
+      stationLabel: newB.stationLabel.trim() || 'BUILDING TERMINAL',
+      stationMessage: newB.stationMessage.trim() || `Inside ${newB.name.trim()}`,
+    };
+
+    onApplyChange((draft) => {
+      draft.customBuildings = [record, ...(draft.customBuildings || [])];
+      return draft;
+    }, `Added new 3D Building "${record.name}" at (${x}, ${z})`, asDraft);
+
+    setSelectedId(id);
+    setForm({
+      name: record.name,
+      shortName: record.shortName,
+      subtitle: record.subtitle,
+      color: record.color,
+      stationLabel: record.stationLabel,
+      stationMessage: record.stationMessage,
+    });
+    setShowCreate(false);
+    setNewB((prev) => ({ ...prev, name: '', shortName: '', subtitle: '' }));
+  };
+
   const saveBuilding = (asDraft) => {
     onApplyChange((draft) => {
-      draft.buildings = {
-        ...(draft.buildings || {}),
-        [selectedId]: {
-          name: form.name.trim() || selected.name,
-          shortName: form.shortName.trim() || selected.shortName,
-          subtitle: form.subtitle.trim() || selected.subtitle,
-          color: form.color || selected.color,
-          ...(selected.stationLabel !== undefined || form.stationLabel
-            ? { stationLabel: form.stationLabel.trim(), stationMessage: form.stationMessage.trim() }
-            : {}),
-        },
-      };
+      if (selected?.isCustom) {
+        draft.customBuildings = (draft.customBuildings || []).map((cb) =>
+          cb.id === selectedId
+            ? {
+                ...cb,
+                name: form.name.trim() || cb.name,
+                shortName: form.shortName.trim() || cb.shortName,
+                subtitle: form.subtitle.trim() || cb.subtitle,
+                color: form.color || cb.color,
+                stationLabel: form.stationLabel.trim() || cb.stationLabel,
+                stationMessage: form.stationMessage.trim() || cb.stationMessage,
+              }
+            : cb
+        );
+      } else {
+        draft.buildings = {
+          ...(draft.buildings || {}),
+          [selectedId]: {
+            name: form.name.trim() || selected.name,
+            shortName: form.shortName.trim() || selected.shortName,
+            subtitle: form.subtitle.trim() || selected.subtitle,
+            color: form.color || selected.color,
+            ...(selected.stationLabel !== undefined || form.stationLabel
+              ? { stationLabel: form.stationLabel.trim(), stationMessage: form.stationMessage.trim() }
+              : {}),
+          },
+        };
+      }
       return draft;
     }, `Updated 3D Building "${form.name}" signage & interior content`, asDraft);
   };
@@ -1025,49 +1175,130 @@ export function BuildingsCrudManager({ allBuildings, profile, onApplyChange, bus
   };
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: 14 }}>
-      <div style={{ ...cardStyle, maxHeight: 420, overflowY: 'auto' }}>
-        <input style={inputStyle} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search all 18 3D buildings..." />
-        {filteredList.map((b) => (
-          <button
-            key={b.id}
-            type="button"
-            onClick={() => handleSelectBuilding(b)}
-            style={{
-              textAlign: 'left',
-              padding: '8px 10px',
-              borderRadius: 8,
-              border: b.id === selectedId ? `1px solid ${b.color}` : '1px solid var(--border-soft)',
-              background: b.id === selectedId ? 'rgba(0,245,212,0.1)' : 'rgba(5,10,20,0.75)',
-              color: '#eef6ff',
-              cursor: 'pointer',
-            }}
-          >
-            <div style={{ fontWeight: 700, fontSize: 13 }}>{b.name}</div>
-            <div className="sp-font-mono" style={{ fontSize: 10, color: b.color }}>{b.id}</div>
-          </button>
-        ))}
+    <div style={{ display: 'grid', gap: 14 }}>
+      {/* Top Action Bar to Create Brand-New Walkable 3D Building */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+        <div className="sp-font-mono" style={{ fontSize: 11.5, color: '#00f5d4' }}>
+          ALL 3D CITY BUILDINGS ({allBuildings.length}) — EDIT EXISTING OR CONSTRUCT NEW 3D BUILDINGS
+        </div>
+        <button
+          type="button"
+          className={`sp-btn ${showCreate ? 'sp-btn-amber' : 'sp-btn-primary'}`}
+          onClick={() => setShowCreate((v) => !v)}
+        >
+          <Plus size={14} /> {showCreate ? 'Close New Building Builder' : 'Add New 3D Building'}
+        </button>
       </div>
 
-      <div style={cardStyle}>
-        <div className="sp-font-mono" style={{ fontSize: 11, color: form.color }}>
-          <Building2 size={13} style={{ verticalAlign: 'middle' }} /> 3D BUILDING &amp; INTERIOR DISPLAY EDITOR
+      {showCreate && (
+        <div style={{ ...cardStyle, borderColor: 'rgba(0, 245, 212, 0.5)' }}>
+          <div className="sp-font-mono" style={{ fontSize: 11, color: '#00f5d4' }}>
+            NEW WALKABLE 3D BUILDING CONSTRUCTOR (ANIMATED DOORS + FURNISHED INTERIOR + SERVICE ROBOT)
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: 8 }}>
+            <input style={inputStyle} value={newB.name} onChange={(e) => setNewB({ ...newB, name: e.target.value })} placeholder="Building Name * (e.g. AI Innovation Lab)" />
+            <input style={inputStyle} value={newB.shortName} onChange={(e) => setNewB({ ...newB, shortName: e.target.value })} placeholder="Map Short Name (e.g. AI LAB)" />
+            <input style={inputStyle} value={newB.subtitle} onChange={(e) => setNewB({ ...newB, subtitle: e.target.value })} placeholder="Wall Billboard Subtitle" />
+            <select style={inputStyle} value={newB.style} onChange={(e) => setNewB({ ...newB, style: e.target.value })}>
+              <option value="glass-tower">Glass Cyber Tower</option>
+              <option value="office">Corporate Office</option>
+              <option value="datacenter">Server Vault / Data Center</option>
+              <option value="apartment">Smart Apartments</option>
+              <option value="retail">Tech Showroom</option>
+              <option value="cafe">Cyber Lounge / Cafe</option>
+            </select>
+            <input style={inputStyle} type="number" value={newB.posX} onChange={(e) => setNewB({ ...newB, posX: e.target.value })} placeholder="World X (-105..105)" title="World X Coordinate" />
+            <input style={inputStyle} type="number" value={newB.posZ} onChange={(e) => setNewB({ ...newB, posZ: e.target.value })} placeholder="World Z (-105..105)" title="World Z Coordinate" />
+            <input style={inputStyle} type="number" value={newB.width} onChange={(e) => setNewB({ ...newB, width: e.target.value })} placeholder="Width (10..34m)" title="Building Width (m)" />
+            <input style={inputStyle} type="number" value={newB.height} onChange={(e) => setNewB({ ...newB, height: e.target.value })} placeholder="Height (12..60m)" title="Building Height (m)" />
+            <input style={inputStyle} type="number" value={newB.depth} onChange={(e) => setNewB({ ...newB, depth: e.target.value })} placeholder="Depth (10..34m)" title="Building Depth (m)" />
+            <select style={inputStyle} value={newB.doorYaw} onChange={(e) => setNewB({ ...newB, doorYaw: e.target.value })}>
+              <option value="0">Door Faces South (+Z)</option>
+              <option value={String(Math.PI)}>Door Faces North (-Z)</option>
+              <option value={String(Math.PI / 2)}>Door Faces East (+X)</option>
+              <option value={String(-Math.PI / 2)}>Door Faces West (-X)</option>
+            </select>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span className="sp-font-mono" style={{ fontSize: 10.5, color: '#9ab0c9' }}>COLOR:</span>
+              <input type="color" value={newB.color} onChange={(e) => setNewB({ ...newB, color: e.target.value })} style={{ width: 42, height: 32, border: 'none', background: 'transparent', cursor: 'pointer' }} />
+            </div>
+          </div>
+          <input style={inputStyle} value={newB.stationLabel} onChange={(e) => setNewB({ ...newB, stationLabel: e.target.value })} placeholder="Interior Terminal Label" />
+          <input style={inputStyle} value={newB.stationMessage} onChange={(e) => setNewB({ ...newB, stationMessage: e.target.value })} placeholder="Interior Terminal Display Message" />
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" disabled={busy} className="sp-btn" onClick={() => handleCreateBuilding(true)}>
+              <Save size={13} /> Stage Draft Building
+            </button>
+            <button type="button" disabled={busy} className="sp-btn sp-btn-primary" onClick={() => handleCreateBuilding(false)}>
+              <Plus size={14} /> Build &amp; Publish to 3D City
+            </button>
+          </div>
         </div>
-        <input style={inputStyle} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="3D Building Name" />
-        <input style={inputStyle} value={form.shortName} onChange={(e) => setForm({ ...form, shortName: e.target.value })} placeholder="Map Short Name" />
-        <input style={inputStyle} value={form.subtitle} onChange={(e) => setForm({ ...form, subtitle: e.target.value })} placeholder="Exterior Billboard / Wall Subtitle" />
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-          <span className="sp-font-mono" style={{ fontSize: 11, color: '#9ab0c9' }}>NEON ACCENT COLOR:</span>
-          <input type="color" value={form.color} onChange={(e) => setForm({ ...form, color: e.target.value })} style={{ width: 46, height: 32, border: 'none', background: 'transparent', cursor: 'pointer' }} />
+      )}
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: 14 }}>
+        <div style={{ ...cardStyle, maxHeight: 420, overflowY: 'auto' }}>
+          <input style={inputStyle} value={search} onChange={(e) => setSearch(e.target.value)} placeholder={`Search all ${allBuildings.length} 3D buildings...`} />
+          {filteredList.map((b) => (
+            <button
+              key={b.id}
+              type="button"
+              onClick={() => handleSelectBuilding(b)}
+              style={{
+                textAlign: 'left',
+                padding: '8px 10px',
+                borderRadius: 8,
+                border: b.id === selectedId ? `1px solid ${b.color}` : '1px solid var(--border-soft)',
+                background: b.id === selectedId ? 'rgba(0,245,212,0.1)' : 'rgba(5,10,20,0.75)',
+                color: '#eef6ff',
+                cursor: 'pointer',
+              }}
+            >
+              <div style={{ fontWeight: 700, fontSize: 13 }}>
+                {b.name} {b.isCustom && <span style={{ fontSize: 10, color: '#00f5d4' }}>[CUSTOM]</span>}
+              </div>
+              <div className="sp-font-mono" style={{ fontSize: 10, color: b.color }}>{b.id}</div>
+            </button>
+          ))}
         </div>
-        <input style={inputStyle} value={form.stationLabel} onChange={(e) => setForm({ ...form, stationLabel: e.target.value })} placeholder="Interior Kiosk Prompt Label (for city buildings)" />
-        <textarea rows={2} style={inputStyle} value={form.stationMessage} onChange={(e) => setForm({ ...form, stationMessage: e.target.value })} placeholder="Interior Kiosk / Room Display Content" />
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button type="button" disabled={busy} className="sp-btn" onClick={() => saveBuilding(true)}><Save size={13} /> Stage Draft</button>
-          <button type="button" disabled={busy} className="sp-btn sp-btn-primary" onClick={() => saveBuilding(false)}><CheckCircle2 size={13} /> Update 3D World Now</button>
-          {profile.buildings?.[selectedId] && (
-            <button type="button" className="sp-btn" onClick={resetBuilding}><RotateCcw size={13} /> Default</button>
-          )}
+
+        <div style={cardStyle}>
+          <div className="sp-font-mono" style={{ fontSize: 11, color: form.color }}>
+            <Building2 size={13} style={{ verticalAlign: 'middle' }} /> 3D BUILDING &amp; INTERIOR DISPLAY EDITOR
+          </div>
+          <input style={inputStyle} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="3D Building Name" />
+          <input style={inputStyle} value={form.shortName} onChange={(e) => setForm({ ...form, shortName: e.target.value })} placeholder="Map Short Name" />
+          <input style={inputStyle} value={form.subtitle} onChange={(e) => setForm({ ...form, subtitle: e.target.value })} placeholder="Exterior Billboard / Wall Subtitle" />
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+            <span className="sp-font-mono" style={{ fontSize: 11, color: '#9ab0c9' }}>NEON ACCENT COLOR:</span>
+            <input type="color" value={form.color} onChange={(e) => setForm({ ...form, color: e.target.value })} style={{ width: 46, height: 32, border: 'none', background: 'transparent', cursor: 'pointer' }} />
+          </div>
+          <input style={inputStyle} value={form.stationLabel} onChange={(e) => setForm({ ...form, stationLabel: e.target.value })} placeholder="Interior Kiosk Prompt Label (for city buildings)" />
+          <textarea rows={2} style={inputStyle} value={form.stationMessage} onChange={(e) => setForm({ ...form, stationMessage: e.target.value })} placeholder="Interior Kiosk / Room Display Content" />
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" disabled={busy} className="sp-btn" onClick={() => saveBuilding(true)}><Save size={13} /> Stage Draft</button>
+            <button type="button" disabled={busy} className="sp-btn sp-btn-primary" onClick={() => saveBuilding(false)}><CheckCircle2 size={13} /> Update 3D World Now</button>
+            {profile.buildings?.[selectedId] && !selected?.isCustom && (
+              <button type="button" className="sp-btn" onClick={resetBuilding}><RotateCcw size={13} /> Default</button>
+            )}
+            {selected?.isCustom && onRequestDelete && (
+              <button
+                type="button"
+                className="sp-btn sp-btn-amber"
+                onClick={() =>
+                  onRequestDelete({
+                    label: `Custom 3D Building "${selected.name}"`,
+                    applyDelete: (d) => {
+                      d.customBuildings = (d.customBuildings || []).filter((cb) => cb.id !== selectedId);
+                      return d;
+                    },
+                  })
+                }
+              >
+                <Trash2 size={13} /> Delete Building
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>

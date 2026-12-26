@@ -205,11 +205,21 @@ const GameHud = memo(function GameHud({
             </span>
           </div>
           {telemetry.inVehicle && (
-            <div className="sp-glass" style={{ padding: '5px 13px', borderRadius: 9, borderColor: 'rgba(0,245,212,0.5)', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div className="sp-glass" style={{ padding: '5px 13px', borderRadius: 9, borderColor: telemetry.carFlying ? '#00f5d4' : 'rgba(0,245,212,0.5)', display: 'flex', alignItems: 'center', gap: 8 }}>
               <Car size={14} color="#00f5d4" />
               <span className="sp-font-mono" style={{ fontSize: 11.5, fontWeight: 700, color: '#00f5d4' }}>
-                {telemetry.inVehicle === 'car' ? 'CYBER SPORTS CAR' : 'CARBON BIKE'} • {telemetry.speedKmh || 0} KM/H
+                {telemetry.inVehicle === 'car'
+                  ? telemetry.carFlying
+                    ? `FLYING CAR • ALT ${telemetry.altitude || 0}M`
+                    : 'CYBER SPORTS CAR'
+                  : 'CARBON BIKE'}{' '}
+                • {telemetry.speedKmh || 0} KM/H
               </span>
+              {telemetry.inVehicle === 'car' && (
+                <span className="sp-font-mono" style={{ fontSize: 10, color: telemetry.carFlying ? '#fbbf24' : '#38bdf8' }}>
+                  {telemetry.carFlying ? '[Space] Up • [Q] Down • [V] Land' : '[V] Fly Mode'}
+                </span>
+              )}
               <span className="sp-font-mono" style={{ fontSize: 10, color: '#9ab0c9' }}>[F] Exit</span>
             </div>
           )}
@@ -434,6 +444,17 @@ const GameHud = memo(function GameHud({
             </div>
 
             <div className="sp-interactive" style={{ display: 'flex', gap: 9, alignItems: 'center' }}>
+              {telemetry.inVehicle === 'car' && (
+                <button
+                  className={`sp-btn ${telemetry.carFlying ? 'sp-btn-amber' : ''}`}
+                  style={{ borderRadius: '50%', width: 50, height: 50, padding: 0, fontSize: 10 }}
+                  onClick={() => {
+                    if (mobileInputRef.current) mobileInputRef.current.flightToggleRequested = true;
+                  }}
+                >
+                  {telemetry.carFlying ? 'LAND' : 'FLY'}
+                </button>
+              )}
               <button
                 className={`sp-btn ${telemetry.inVehicle ? 'sp-btn-primary' : ''}`}
                 style={{ borderRadius: '50%', width: 50, height: 50, padding: 0, fontSize: 10 }}
@@ -457,12 +478,32 @@ const GameHud = memo(function GameHud({
               <button
                 className="sp-btn"
                 style={{ borderRadius: '50%', width: 50, height: 50, padding: 0, fontSize: 10 }}
+                onTouchStart={() => {
+                  if (mobileInputRef.current) mobileInputRef.current.jump = true;
+                }}
+                onTouchEnd={() => {
+                  if (mobileInputRef.current) mobileInputRef.current.jump = false;
+                }}
                 onClick={() => {
                   if (mobileInputRef.current) mobileInputRef.current.jumpRequested = true;
                 }}
               >
-                JMP
+                {telemetry.carFlying ? 'UP' : 'JMP'}
               </button>
+              {telemetry.carFlying && (
+                <button
+                  className="sp-btn"
+                  style={{ borderRadius: '50%', width: 50, height: 50, padding: 0, fontSize: 10 }}
+                  onTouchStart={() => {
+                    if (mobileInputRef.current) mobileInputRef.current.descend = true;
+                  }}
+                  onTouchEnd={() => {
+                    if (mobileInputRef.current) mobileInputRef.current.descend = false;
+                  }}
+                >
+                  DN
+                </button>
+              )}
               <button
                 className="sp-btn sp-btn-primary"
                 style={{ borderRadius: '50%', width: 58, height: 58, padding: 0, fontWeight: 800 }}

@@ -170,9 +170,9 @@ export default function PlayerAndVehicles({
             obj.material.roughness = 0.15;
             obj.material.metalness = 0.85;
           } else {
-            obj.material.color = new THREE.Color('#1a1f29');
-            obj.material.roughness = 0.65;
-            obj.material.metalness = 0.25;
+            obj.material.color = new THREE.Color('#3b4a62');
+            obj.material.roughness = 0.55;
+            obj.material.metalness = 0.22;
           }
         }
       }
@@ -186,7 +186,7 @@ export default function PlayerAndVehicles({
 
   const carGltf = useGLTF('/models/CarConcept.glb', '/draco/');
   const playerCarRig = useMemo(
-    () => buildRiggedCarInstance(carGltf.scene, { shadows, targetLength: 4.5 }),
+    () => buildRiggedCarInstance(carGltf.scene, { paintHex: '#0ea5e9', shadows, targetLength: 4.5 }),
     [carGltf, shadows]
   );
 
@@ -213,6 +213,8 @@ export default function PlayerAndVehicles({
     carYaw: Math.PI,
     carSpeed: 0,
     carSteer: 0,
+    carFlying: false,
+    carVertVel: 0,
     bikePos: new THREE.Vector3(-7.6, 0.2, 14),
     bikeYaw: Math.PI,
     bikeSpeed: 0,
@@ -251,7 +253,7 @@ export default function PlayerAndVehicles({
 
   useEffect(() => {
     if (!teleportRequest) return;
-    const d = districts.find((item) => item.id === teleportRequest.districtId);
+    const d = allBuildings.find((item) => item.id === teleportRequest.districtId);
     if (d) {
       const s = stateRef.current;
       s.inVehicle = null;
@@ -280,7 +282,7 @@ export default function PlayerAndVehicles({
       });
     }
     onTeleportHandled?.();
-  }, [teleportRequest, onTeleportHandled, districts, onTelemetry]);
+  }, [teleportRequest, onTeleportHandled, allBuildings, onTelemetry]);
 
   useEffect(() => {
     const findNearby = () => {
@@ -341,9 +343,13 @@ export default function PlayerAndVehicles({
       if (s.inVehicle) {
         const vPos = s.inVehicle === 'car' ? s.carPos : s.bikePos;
         const vYaw = s.inVehicle === 'car' ? s.carYaw : s.bikeYaw;
+        if (s.inVehicle === 'car') {
+          s.carFlying = false;
+          carRbRef.current?.setGravityScale?.(1, true);
+        }
         s.inVehicle = null;
         pRb.setTranslation(
-          { x: vPos.x - Math.cos(vYaw) * 2.3, y: 1.1, z: vPos.z + Math.sin(vYaw) * 2.3 },
+          { x: vPos.x - Math.cos(vYaw) * 2.3, y: Math.max(1.1, vPos.y + 0.8), z: vPos.z + Math.sin(vYaw) * 2.3 },
           true
         );
         pRb.setLinvel({ x: 0, y: 0, z: 0 }, true);
@@ -399,6 +405,15 @@ export default function PlayerAndVehicles({
 
       if (e.code === 'KeyE') triggerInteract();
       if (e.code === 'KeyF') toggleVehicle();
+      if (e.code === 'KeyV') {
+        const s = stateRef.current;
+        if (s.inVehicle === 'car') {
+          s.carFlying = !s.carFlying;
+          carRbRef.current?.setGravityScale?.(s.carFlying ? 0 : 1, true);
+          if (s.carFlying) s.carVertVel = 4.5;
+          shadowAudio.playChime('interact');
+        }
+      }
       if (e.code === 'KeyC') {
         const s = stateRef.current;
         s.camDist = s.camDist < 6.2 ? 7.0 : s.camDist < 9.2 ? 10.5 : 5.2;
@@ -535,6 +550,14 @@ export default function PlayerAndVehicles({
         mobile.vehicleToggleRequested = false;
         s.toggleVehicle?.();
       }
+      if (mobile.flightToggleRequested) {
+        mobile.flightToggleRequested = false;
+        if (s.inVehicle === 'car') {
+          s.carFlying = !s.carFlying;
+          carRbRef.current?.setGravityScale?.(s.carFlying ? 0 : 1, true);
+          if (s.carFlying) s.carVertVel = 4.5;
+        }
+      }
     }
 
     let moveForward = 0;
@@ -570,93 +593,134 @@ export default function PlayerAndVehicles({
     const handbrake = Boolean(keys['Space']);
 
     if (s.inVehicle === 'car' && carRbRef.current) {
-      const maxSpd = canSprint ? 35 : 23;
-      if (canSprint && moveForward > 0.1) s.stamina = Math.max(0, s.stamina - 18 * dt);
+      const flying = Boolean(s.carFlying);
+      const maxSpd = flying ? (canSprint ? 48 : 34) : (canSprint ? 35 : 23);
+      if (canSprint && (moveForward > 0.1 || flying)) s.stamina = Math.max(0, s.stamina - 14 * dt);
       else s.stamina = Math.min(100, s.stamina + 14 * dt);
 
-      const isBraking = handbrake || (moveForward < -0.08 && s.carSpeed > 0.5) || (moveForward > 0.08 && s.carSpeed < -0.5);
+      const flyUp = flying && (Boolean(keys['Space']) || Boolean(mobile?.jump));
+      const flyDown = flying && (Boolean(keys['KeyQ']) || Boolean(keys['ControlLeft']) || Boolean(mobile?.descend));
+      const isBraking = !flying && (handbrake || (moveForward < -0.08 && s.carSpeed > 0.5) || (moveForward > 0.08 && s.carSpeed < -0.5));
 
-      if (handbrake) {
+      if (handbrake && !flying) {
         const stepBrake = 54 * dt;
         if (Math.abs(s.carSpeed) <= stepBrake) s.carSpeed = 0;
         else s.carSpeed -= Math.sign(s.carSpeed) * stepBrake;
       } else if (moveForward > 0.08) {
-        const accel = s.carSpeed < 0 ? 34 : 21 * (1 - Math.max(0, s.carSpeed) / (maxSpd * 1.35));
+        const accel = s.carSpeed < 0 ? 34 : (flying ? 26 : 21) * (1 - Math.max(0, s.carSpeed) / (maxSpd * 1.35));
         s.carSpeed = Math.min(maxSpd, s.carSpeed + accel * dt);
       } else if (moveForward < -0.08) {
         const decel = s.carSpeed > 0 ? 36 : 16;
         s.carSpeed = Math.max(-11, s.carSpeed - decel * dt);
       } else {
-        s.carSpeed *= Math.pow(0.28, dt);
+        s.carSpeed *= Math.pow(flying ? 0.45 : 0.28, dt);
         if (Math.abs(s.carSpeed) < 0.1) s.carSpeed = 0;
       }
 
       const targetSteer = Math.abs(moveRight) > 0.05 ? -moveRight * 0.42 : 0;
       s.carSteer = THREE.MathUtils.lerp(s.carSteer, targetSteer, Math.min(1, dt * 10));
 
-      const steerFactor = Math.min(1, Math.abs(s.carSpeed) / 3.8) * (s.carSpeed >= 0 ? 1 : -1);
+      const steerFactor = flying
+        ? 1.0
+        : Math.min(1, Math.abs(s.carSpeed) / 3.8) * (s.carSpeed >= 0 ? 1 : -1);
       const speedTurnDamp = 1 - Math.min(0.38, Math.abs(s.carSpeed) / 60);
-      if (Math.abs(moveRight) > 0.08 && Math.abs(s.carSpeed) > 0.25) {
-        s.carYaw -= moveRight * 2.15 * steerFactor * speedTurnDamp * dt;
+      if (Math.abs(moveRight) > 0.08 && (flying || Math.abs(s.carSpeed) > 0.25)) {
+        s.carYaw -= moveRight * (flying ? 1.85 : 2.15) * steerFactor * speedTurnDamp * dt;
+      }
+
+      const cpNow = carRbRef.current.translation();
+      let vy = carRbRef.current.linvel().y;
+      if (flying) {
+        const targetVy = flyUp ? (canSprint ? 20 : 14) : flyDown ? -14 : cpNow.y < 1.8 ? 2.5 : 0;
+        s.carVertVel = THREE.MathUtils.lerp(s.carVertVel, targetVy, Math.min(1, dt * 6.5));
+        if (cpNow.y >= 82 && s.carVertVel > 0) s.carVertVel = 0;
+        if (cpNow.y <= 0.65 && s.carVertVel < 0) s.carVertVel = 0;
+        vy = s.carVertVel;
+        carRbRef.current.setGravityScale?.(0, true);
+      } else {
+        s.carVertVel = 0;
+        carRbRef.current.setGravityScale?.(1, true);
       }
 
       const vx = Math.sin(s.carYaw) * s.carSpeed;
       const vz = Math.cos(s.carYaw) * s.carSpeed;
-      carRbRef.current.setLinvel({ x: vx, y: carRbRef.current.linvel().y, z: vz }, true);
+      carRbRef.current.setLinvel({ x: vx, y: vy, z: vz }, true);
       carRbRef.current.setRotation(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), s.carYaw), true);
 
       const cp = carRbRef.current.translation();
-      s.carPos.set(cp.x, cp.y, cp.z);
-      pRb.setTranslation({ x: cp.x, y: cp.y + 0.6, z: cp.z }, true);
+      const clampedCar = clampCity(cp.x, cp.z);
+      if (clampedCar.x !== cp.x || clampedCar.z !== cp.z) {
+        carRbRef.current.setTranslation({ x: clampedCar.x, y: cp.y, z: clampedCar.z }, true);
+      }
+      s.carPos.set(clampedCar.x, cp.y, clampedCar.z);
+      pRb.setTranslation({ x: clampedCar.x, y: cp.y + 0.6, z: clampedCar.z }, true);
       pRb.setLinvel({ x: 0, y: 0, z: 0 }, true);
       s.yaw = s.carYaw;
 
-      playerCarRig.updateRig(dt, { speed: s.carSpeed, steerInput: s.carSteer, braking: isBraking });
+      playerCarRig.updateRig(dt, {
+        speed: s.carSpeed,
+        steerInput: s.carSteer,
+        braking: isBraking,
+        nightAmount,
+        flying,
+        verticalVel: s.carVertVel,
+      });
 
-      if (Math.abs(s.carSpeed) > 2) {
+      if (Math.abs(s.carSpeed) > 2 || flying) {
         let diff = s.carYaw + Math.PI - s.camYaw;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
-        s.camYaw += diff * Math.min(1, dt * 2.1);
+        s.camYaw += diff * Math.min(1, dt * 2.4);
       }
       switchAnim('Idle');
-      shadowAudio.updateVehicleEngine(true, s.carSpeed);
+      shadowAudio.updateVehicleEngine(true, flying ? Math.max(12, Math.abs(s.carSpeed)) : s.carSpeed);
     } else if (s.inVehicle === 'bike' && bikeRbRef.current) {
-      const maxSpd = canSprint ? 39 : 26;
-      if (canSprint && moveForward > 0.1) s.stamina = Math.max(0, s.stamina - 18 * dt);
-      else s.stamina = Math.min(100, s.stamina + 14 * dt);
+      // Gyro-stabilized Carbon Sportbike Physics (predictable cornering, zero spinouts/tipping)
+      const maxSpd = canSprint ? 30 : 22;
+      if (canSprint && moveForward > 0.1) s.stamina = Math.max(0, s.stamina - 16 * dt);
+      else s.stamina = Math.min(100, s.stamina + 16 * dt);
 
       const bikeBraking = handbrake || (moveForward < -0.08 && s.bikeSpeed > 0.5);
       if (handbrake) {
-        const stepBrake = 58 * dt;
+        const stepBrake = 62 * dt;
         if (Math.abs(s.bikeSpeed) <= stepBrake) s.bikeSpeed = 0;
         else s.bikeSpeed -= Math.sign(s.bikeSpeed) * stepBrake;
-      } else if (moveForward > 0.08) s.bikeSpeed = Math.min(maxSpd, s.bikeSpeed + 26 * dt);
-      else if (moveForward < -0.08) s.bikeSpeed = Math.max(-9, s.bikeSpeed - 28 * dt);
-      else {
-        s.bikeSpeed *= Math.pow(0.24, dt);
-        if (Math.abs(s.bikeSpeed) < 0.12) s.bikeSpeed = 0;
+      } else if (moveForward > 0.08) {
+        const accel = s.bikeSpeed < 0 ? 32 : 19 * (1 - Math.max(0, s.bikeSpeed) / (maxSpd * 1.4));
+        s.bikeSpeed = Math.min(maxSpd, s.bikeSpeed + accel * dt);
+      } else if (moveForward < -0.08) {
+        s.bikeSpeed = Math.max(-8, s.bikeSpeed - 26 * dt);
+      } else {
+        s.bikeSpeed *= Math.pow(0.2, dt);
+        if (Math.abs(s.bikeSpeed) < 0.1) s.bikeSpeed = 0;
       }
 
-      const steer = Math.min(1, Math.abs(s.bikeSpeed) / 4.2) * (s.bikeSpeed >= 0 ? 1 : -1);
-      const targetBikeSteer = Math.abs(moveRight) > 0.05 ? -moveRight * 0.44 : 0;
-      s.bikeSteer = THREE.MathUtils.lerp(s.bikeSteer, targetBikeSteer, Math.min(1, dt * 11));
+      const steerCurve = Math.min(1, Math.abs(s.bikeSpeed) / 3.2) * (s.bikeSpeed >= 0 ? 1 : -1);
+      const highSpeedStabilizer = 1 - Math.min(0.45, Math.abs(s.bikeSpeed) / 38);
+      const targetBikeSteer = Math.abs(moveRight) > 0.05 ? -moveRight * 0.36 : 0;
+      s.bikeSteer = THREE.MathUtils.lerp(s.bikeSteer, targetBikeSteer, Math.min(1, dt * 10));
 
       if (Math.abs(moveRight) > 0.08 && Math.abs(s.bikeSpeed) > 0.25) {
-        s.bikeYaw -= moveRight * 2.35 * steer * dt;
-        s.bikeLean = THREE.MathUtils.lerp(s.bikeLean, -moveRight * 0.28 * steer, 8 * dt);
+        s.bikeYaw -= moveRight * 1.65 * steerCurve * highSpeedStabilizer * dt;
+        s.bikeLean = THREE.MathUtils.lerp(s.bikeLean, -moveRight * 0.14 * steerCurve, Math.min(1, dt * 9));
       } else {
-        s.bikeLean = THREE.MathUtils.lerp(s.bikeLean, 0, 8 * dt);
+        s.bikeLean = THREE.MathUtils.lerp(s.bikeLean, 0, Math.min(1, dt * 12));
       }
 
       const vx = Math.sin(s.bikeYaw) * s.bikeSpeed;
       const vz = Math.cos(s.bikeYaw) * s.bikeSpeed;
-      bikeRbRef.current.setLinvel({ x: vx, y: bikeRbRef.current.linvel().y, z: vz }, true);
+      const bikeCurVel = bikeRbRef.current.linvel();
+      const clampedVy = Math.min(1.5, bikeCurVel.y);
+      bikeRbRef.current.setLinvel({ x: vx, y: clampedVy, z: vz }, true);
       bikeRbRef.current.setRotation(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, s.bikeYaw, s.bikeLean)), true);
 
       const bp = bikeRbRef.current.translation();
-      s.bikePos.set(bp.x, bp.y, bp.z);
-      pRb.setTranslation({ x: bp.x, y: bp.y + 0.5, z: bp.z }, true);
+      const clampedBike = clampCity(bp.x, bp.z);
+      if (clampedBike.x !== bp.x || clampedBike.z !== bp.z) {
+        bikeRbRef.current.setTranslation({ x: clampedBike.x, y: bp.y, z: clampedBike.z }, true);
+      }
+      s.bikePos.set(clampedBike.x, bp.y, clampedBike.z);
+      pRb.setTranslation({ x: clampedBike.x, y: bp.y + 0.5, z: clampedBike.z }, true);
       pRb.setLinvel({ x: 0, y: 0, z: 0 }, true);
       s.yaw = s.bikeYaw;
 
@@ -666,11 +730,11 @@ export default function PlayerAndVehicles({
       if (bikeForkRef.current) bikeForkRef.current.rotation.y = s.bikeSteer;
       if (bikeBrakeMatRef.current) bikeBrakeMatRef.current.emissiveIntensity = bikeBraking ? 2.8 : 0.7;
 
-      if (Math.abs(s.bikeSpeed) > 2) {
+      if (Math.abs(s.bikeSpeed) > 1.5) {
         let diff = s.bikeYaw + Math.PI - s.camYaw;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
-        s.camYaw += diff * Math.min(1, dt * 2.3);
+        s.camYaw += diff * Math.min(1, dt * 2.8);
       }
       switchAnim('Idle');
       shadowAudio.updateVehicleEngine(true, s.bikeSpeed);
@@ -682,9 +746,9 @@ export default function PlayerAndVehicles({
         const vx = Math.sin(s.carYaw) * s.carSpeed;
         const vz = Math.cos(s.carYaw) * s.carSpeed;
         carRbRef.current.setLinvel({ x: vx, y: carRbRef.current.linvel().y, z: vz }, true);
-        playerCarRig.updateRig(dt, { speed: s.carSpeed, steerInput: s.carSteer * 0.5, braking: true });
+        playerCarRig.updateRig(dt, { speed: s.carSpeed, steerInput: s.carSteer * 0.5, braking: true, nightAmount });
       } else {
-        playerCarRig.updateRig(dt, { speed: 0, steerInput: 0, braking: false });
+        playerCarRig.updateRig(dt, { speed: 0, steerInput: 0, braking: false, nightAmount });
       }
       if (Math.abs(s.bikeSpeed) > 0.05 && bikeRbRef.current) {
         s.bikeSpeed *= Math.pow(0.06, dt);
@@ -770,7 +834,11 @@ export default function PlayerAndVehicles({
     const insideBuilding = findBuildingContainingPoint(pNow.x, pNow.y, pNow.z, allBuildings);
     s.indoorBlend = THREE.MathUtils.lerp(s.indoorBlend || 0, insideBuilding ? 1 : 0, Math.min(1, dt * 6));
 
-    const desiredLook = new THREE.Vector3(pNow.x, pNow.y + 0.8, pNow.z);
+    const desiredLook = new THREE.Vector3(
+      pNow.x,
+      pNow.y + THREE.MathUtils.lerp(1.15, 0.85, s.indoorBlend),
+      pNow.z
+    );
     s.smoothLook.lerp(desiredLook, reducedMotion ? 1 : Math.min(1, dt * 15));
 
     const outdoorDist = s.inVehicle ? s.camDist + 2.2 : s.camDist;
@@ -778,7 +846,7 @@ export default function PlayerAndVehicles({
     const activePitch = THREE.MathUtils.lerp(s.camPitch, Math.min(s.camPitch, 0.34), s.indoorBlend);
     const horiz = Math.cos(activePitch) * desiredDist;
     const vert = Math.sin(activePitch) * desiredDist;
-    const maxCamY = THREE.MathUtils.lerp(42, 4.65, s.indoorBlend);
+    const maxCamY = s.carFlying ? 115 : THREE.MathUtils.lerp(42, 4.65, s.indoorBlend);
     const idealCamPos = new THREE.Vector3(
       s.smoothLook.x + Math.sin(s.camYaw) * horiz,
       Math.min(maxCamY, Math.max(1.0, s.smoothLook.y + vert)),
@@ -810,7 +878,7 @@ export default function PlayerAndVehicles({
       if (insideBuilding) {
         currentZone = `${insideBuilding.name} (Indoor)`;
       } else {
-        for (const d of districts) {
+        for (const d of allBuildings) {
           if (Math.hypot(pNow.x - d.position[0], pNow.z - d.position[2]) < 24) {
             currentZone = d.name;
             break;
@@ -831,6 +899,8 @@ export default function PlayerAndVehicles({
         yaw: s.yaw,
         stamina: Math.round(s.stamina),
         inVehicle: s.inVehicle,
+        carFlying: s.inVehicle === 'car' && s.carFlying,
+        altitude: Math.max(0, Math.round(pNow.y)),
         speedKmh: Math.round(activeSpeed * 3.6),
         currentZone,
         nearby,
@@ -880,13 +950,13 @@ export default function PlayerAndVehicles({
       <RigidBody
         ref={bikeRbRef}
         colliders={false}
-        mass={1.4}
+        mass={2.2}
         type="dynamic"
         position={[-7.6, 0.45, 14]}
         enabledRotations={[false, false, false]}
-        linearDamping={1.5}
+        linearDamping={2.4}
       >
-        <CuboidCollider args={[0.45, 0.55, 1.1]} position={[0, 0.55, 0]} />
+        <CuboidCollider args={[0.58, 0.55, 1.18]} position={[0, 0.55, 0]} />
         <CyberMotorcycle
           frontForkRef={bikeForkRef}
           frontWheelRef={bikeFrontWheelRef}

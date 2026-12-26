@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Award,
   Calendar,
@@ -6,15 +6,46 @@ import {
   Download,
   ExternalLink,
   FileText,
+  Image as ImageIcon,
   AlertTriangle,
   ShieldCheck,
   Tag,
   X,
 } from 'lucide-react';
 import { CERTIFICATION_CATEGORIES } from '../data/portfolioData';
+import { renderPdfUrlToDataUrl } from '../utils/pdfPreview';
 
 export default function CertificateViewerModal({ cert, onClose, onChangeCategory }) {
   const [showRawOcr, setShowRawOcr] = useState(false);
+  const [pdfViewMode, setPdfViewMode] = useState('photo'); // 'photo' | 'pdf'
+  const [resolvedPhotoUrl, setResolvedPhotoUrl] = useState(null);
+
+  useEffect(() => {
+    setPdfViewMode('photo');
+    if (!cert) {
+      setResolvedPhotoUrl(null);
+      return;
+    }
+    const existingThumb = cert.thumbnailUrl && !cert.thumbnailUrl.endsWith('/profile-avatar.jpg') ? cert.thumbnailUrl : null;
+    if (existingThumb) {
+      setResolvedPhotoUrl(existingThumb);
+      return;
+    }
+    if (cert.fileType === 'pdf' && cert.fileUrl) {
+      let active = true;
+      renderPdfUrlToDataUrl(cert.fileUrl)
+        .then((url) => {
+          if (active && url) setResolvedPhotoUrl(url);
+        })
+        .catch(() => {
+          if (active) setResolvedPhotoUrl(cert.thumbnailUrl || null);
+        });
+      return () => {
+        active = false;
+      };
+    }
+    setResolvedPhotoUrl(cert.fileUrl || cert.thumbnailUrl || null);
+  }, [cert]);
 
   if (!cert) return null;
 
@@ -92,24 +123,58 @@ export default function CertificateViewerModal({ cert, onClose, onChangeCategory
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 8,
                 }}
               >
                 <span className="sp-font-mono" style={{ fontSize: 11, color: '#9ab0c9' }}>
                   ORIGINAL DOCUMENT ({cert.fileType.toUpperCase()})
                 </span>
-                <span className="sp-badge" style={{ color: '#00f5d4' }}>
-                  <ShieldCheck size={12} /> Verified Asset
-                </span>
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                  {cert.fileType === 'pdf' && (
+                    <>
+                      <button
+                        type="button"
+                        className={`sp-btn ${pdfViewMode === 'photo' ? 'sp-btn-primary' : ''}`}
+                        style={{ padding: '4px 8px', fontSize: 10.5 }}
+                        onClick={() => setPdfViewMode('photo')}
+                      >
+                        <ImageIcon size={11} /> Preview Photo
+                      </button>
+                      <button
+                        type="button"
+                        className={`sp-btn ${pdfViewMode === 'pdf' ? 'sp-btn-primary' : ''}`}
+                        style={{ padding: '4px 8px', fontSize: 10.5 }}
+                        onClick={() => setPdfViewMode('pdf')}
+                      >
+                        <FileText size={11} /> Interactive PDF
+                      </button>
+                    </>
+                  )}
+                  <span className="sp-badge" style={{ color: '#00f5d4' }}>
+                    <ShieldCheck size={12} /> Verified Asset
+                  </span>
+                </div>
               </div>
 
               {cert.fileType === 'pdf' ? (
-                <div style={{ position: 'relative', width: '100%', height: '440px', background: '#0b1220' }}>
-                  <iframe
-                    src={`${cert.fileUrl}#view=FitH`}
-                    title={cert.title}
-                    style={{ width: '100%', height: '100%', border: 'none' }}
-                  />
-                </div>
+                pdfViewMode === 'photo' && resolvedPhotoUrl ? (
+                  <div style={{ padding: 12, textAlign: 'center', background: '#070d19', minHeight: 360 }}>
+                    <img
+                      src={resolvedPhotoUrl}
+                      alt={`${cert.title} PDF Preview`}
+                      style={{ maxWidth: '100%', maxHeight: '440px', borderRadius: 8, objectFit: 'contain', boxShadow: '0 8px 24px rgba(0,0,0,0.5)' }}
+                    />
+                  </div>
+                ) : (
+                  <div style={{ position: 'relative', width: '100%', height: '440px', background: '#0b1220' }}>
+                    <iframe
+                      src={`${cert.fileUrl}#view=FitH`}
+                      title={cert.title}
+                      style={{ width: '100%', height: '100%', border: 'none' }}
+                    />
+                  </div>
+                )
               ) : (
                 <div style={{ padding: 12, textAlign: 'center', background: '#070d19' }}>
                   <img

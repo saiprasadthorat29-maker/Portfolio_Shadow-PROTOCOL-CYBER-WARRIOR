@@ -6,36 +6,36 @@ export function createRoadTextures(horizontal = false) {
   albedo.height = 512;
   const ctx = albedo.getContext('2d');
 
-  // Asphalt base
-  ctx.fillStyle = '#181c24';
+  // Asphalt base (balanced medium-charcoal so roads stay clearly visible day & night)
+  ctx.fillStyle = '#262e3d';
   ctx.fillRect(0, 0, 512, 512);
 
   // Realistic asphalt aggregate grain & subtle tire wear tracks
   for (let i = 0; i < 4500; i++) {
     const x = (i * 197) % 512;
     const y = (i * 313) % 512;
-    ctx.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.22)';
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(10,14,22,0.22)';
     ctx.fillRect(x, y, 2, 2);
   }
-  ctx.fillStyle = 'rgba(0,0,0,0.18)';
+  ctx.fillStyle = 'rgba(15,20,30,0.22)';
   ctx.fillRect(96, 0, 72, 512);
   ctx.fillRect(344, 0, 72, 512);
 
-  // Solid edge gutter lines
-  ctx.fillStyle = 'rgba(226, 232, 240, 0.45)';
-  ctx.fillRect(18, 0, 6, 512);
-  ctx.fillRect(488, 0, 6, 512);
+  // Crisp edge gutter & lane markings
+  ctx.fillStyle = 'rgba(226, 232, 240, 0.72)';
+  ctx.fillRect(16, 0, 8, 512);
+  ctx.fillRect(488, 0, 8, 512);
 
   // Double yellow center line
-  ctx.fillStyle = '#eab308';
-  ctx.fillRect(248, 0, 5, 512);
-  ctx.fillRect(259, 0, 5, 512);
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(247, 0, 6, 512);
+  ctx.fillRect(259, 0, 6, 512);
 
   // Dashed lane lines
-  ctx.fillStyle = 'rgba(241, 245, 249, 0.72)';
+  ctx.fillStyle = 'rgba(248, 250, 252, 0.85)';
   for (let y = 16; y < 512; y += 64) {
-    ctx.fillRect(132, y, 5, 34);
-    ctx.fillRect(375, y, 5, 34);
+    ctx.fillRect(132, y, 6, 36);
+    ctx.fillRect(374, y, 6, 36);
   }
 
   const map = new THREE.CanvasTexture(albedo);
@@ -83,14 +83,14 @@ export function createSidewalkTexture() {
   c.width = 512;
   c.height = 512;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#2d3442';
+  ctx.fillStyle = '#475569';
   ctx.fillRect(0, 0, 512, 512);
 
-  // Concrete paver slabs
+  // Crisp concrete paver slabs
   for (let y = 0; y < 512; y += 64) {
     for (let x = 0; x < 512; x += 64) {
-      const shade = 42 + ((x * 7 + y * 13) % 10);
-      ctx.fillStyle = `rgb(${shade}, ${shade + 6}, ${shade + 16})`;
+      const shade = 74 + ((x * 7 + y * 13) % 14);
+      ctx.fillStyle = `rgb(${shade}, ${shade + 8}, ${shade + 20})`;
       ctx.fillRect(x + 2, y + 2, 60, 60);
     }
   }
@@ -125,38 +125,38 @@ export function createSkyscraperFacadeTextures(accentHex = '#38bdf8', variant = 
   ctx.scale(sx, sy);
   ectx.scale(sx, sy);
 
-  const bg = variant === 'apartment' ? '#252a36' : variant === 'shop' ? '#1c2432' : '#131c2b';
+  const bg = variant === 'apartment' ? '#333d4f' : variant === 'shop' ? '#283347' : '#1e2b40';
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, 512, 1024);
   ectx.fillStyle = '#000000';
   ectx.fillRect(0, 0, 512, 1024);
 
   // Structural columns
-  ctx.fillStyle = '#0e1420';
+  ctx.fillStyle = '#141d2e';
   for (let x = 0; x < 512; x += 64) {
     ctx.fillRect(x, 0, 10, 1024);
   }
 
   for (let y = 16; y < 1004; y += 34) {
     // Slab spandrel band
-    ctx.fillStyle = '#111827';
+    ctx.fillStyle = '#182234';
     ctx.fillRect(0, y - 6, 512, 8);
 
     for (let x = 14; x < 496; x += 32) {
       const rnd = Math.abs(Math.sin(x * 19.3 + y * 7.1));
-      const warm = rnd > 0.72;
-      const lit = rnd > 0.34;
+      const warm = rnd > 0.68;
+      const lit = rnd > 0.25;
 
       if (variant === 'glass') {
-        ctx.fillStyle = lit ? (warm ? '#93c5fd' : '#334155') : '#1e293b';
+        ctx.fillStyle = lit ? (warm ? '#bae6fd' : '#475569') : '#293548';
       } else {
-        ctx.fillStyle = lit ? (warm ? '#fde68a' : '#bae6fd') : '#1e293b';
+        ctx.fillStyle = lit ? (warm ? '#fef08a' : '#bae6fd') : '#293548';
       }
       ctx.fillRect(x, y + 4, 22, 20);
 
       if (lit) {
-        ectx.fillStyle = warm ? (variant === 'apartment' ? '#fbbf24' : accentHex) : '#7dd3fc';
-        ectx.globalAlpha = 0.25 + rnd * 0.45;
+        ectx.fillStyle = warm ? (variant === 'apartment' ? '#fbbf24' : accentHex) : '#93c5fd';
+        ectx.globalAlpha = 0.35 + rnd * 0.45;
         ectx.fillRect(x, y + 4, 22, 20);
         ectx.globalAlpha = 1;
       }

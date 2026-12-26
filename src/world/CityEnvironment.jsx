@@ -5,9 +5,10 @@ import { Environment, Lightformer, Sky, Stars, useAnimations, useGLTF, useTextur
 import { CuboidCollider, RigidBody } from '@react-three/rapier';
 import { SkeletonUtils } from 'three-stdlib';
 import ArchitecturalBuildings, { InstancedCityFurniture } from './ArchitecturalBuildings';
+import { CityRobots } from './CityRobots';
 import { ALL_BUILDINGS } from '../data/districts';
 import { QUALITY_PRESETS } from './qualityConfig';
-import { buildRiggedCarInstance } from './vehicleRig';
+import { buildRiggedCarInstance, buildVariantVehicleInstance } from './vehicleRig';
 import {
   CITY_TRAFFIC_ROUTES,
   INTERSECTIONS,
@@ -281,8 +282,10 @@ function CityVehicleFleet({
   playerPosRef,
   playerVehicleInfoRef,
   pedPositionsRef,
+  robotPositionsRef,
   trafficPositionsRef,
   signalPhase,
+  nightAmount = 0.25,
   onTrafficTelemetry,
 }) {
   const carGltf = useGLTF('/models/CarConcept.glb', '/draco/');
@@ -292,22 +295,22 @@ function CityVehicleFleet({
   const parkedCars = useMemo(
     () => [
       {
-        rig: buildRiggedCarInstance(carGltf.scene, { paintHex: '#1e293b', shadows: qualityPreset.shadows }),
+        rig: buildRiggedCarInstance(carGltf.scene, { paintHex: '#2563eb', shadows: qualityPreset.shadows }),
         pos: [-16, 0, -6.5],
         yaw: Math.PI / 2,
       },
       {
-        rig: buildRiggedCarInstance(carGltf.scene, { paintHex: '#334155', shadows: qualityPreset.shadows }),
+        rig: buildVariantVehicleInstance({ variant: 'cruiser', paintHex: '#0ea5e9', shadows: qualityPreset.shadows }),
         pos: [16, 0, -6.5],
         yaw: -Math.PI / 2,
       },
       {
-        rig: buildRiggedCarInstance(carGltf.scene, { paintHex: '#0f172a', shadows: qualityPreset.shadows }),
+        rig: buildVariantVehicleInstance({ variant: 'shuttle', paintHex: '#10b981', shadows: qualityPreset.shadows }),
         pos: [-38, 0, 14],
         yaw: 0,
       },
       {
-        rig: buildRiggedCarInstance(carGltf.scene, { paintHex: '#475569', shadows: qualityPreset.shadows }),
+        rig: buildRiggedCarInstance(carGltf.scene, { paintHex: '#f59e0b', shadows: qualityPreset.shadows }),
         pos: [38, 0, -14],
         yaw: Math.PI,
       },
@@ -319,12 +322,20 @@ function CityVehicleFleet({
     () =>
       CITY_TRAFFIC_ROUTES.slice(0, qualityPreset.trafficCount).map((route) => {
         const initSample = sampleLoopAtDistance(route.loop, route.startDist);
+        const rig =
+          route.variant === 'cruiser' || route.variant === 'shuttle'
+            ? buildVariantVehicleInstance({
+                variant: route.variant,
+                paintHex: route.paint,
+                shadows: qualityPreset.shadows,
+              })
+            : buildRiggedCarInstance(carGltf.scene, {
+                paintHex: route.paint,
+                shadows: qualityPreset.shadows,
+              });
         return {
           route,
-          rig: buildRiggedCarInstance(carGltf.scene, {
-            paintHex: route.paint,
-            shadows: qualityPreset.shadows,
-          }),
+          rig,
           s: route.startDist,
           speed: route.baseSpeed * 0.7,
           x: initSample.x,
@@ -341,6 +352,7 @@ function CityVehicleFleet({
     const pNow = playerPosRef?.current;
     const pv = playerVehicleInfoRef?.current;
     const peds = pedPositionsRef?.current || [];
+    const robots = robotPositionsRef?.current || [];
 
     // 1. Evaluate obstacle & signal distances from each car's current pose
     for (let i = 0; i < trafficAgents.length; i++) {
@@ -438,6 +450,9 @@ function CityVehicleFleet({
       for (const ped of peds) {
         if (ped) checkObstacle(ped.x, ped.z, 6.0, 10.5);
       }
+      for (const rob of robots) {
+        if (rob) checkObstacle(rob.x, rob.z, 6.0, 10.5);
+      }
 
       // D. Smooth Acceleration / Braking & Continuous Loop Progression (Zero Teleportation!)
       if (car.speed < targetSpeed) {
@@ -461,6 +476,7 @@ function CityVehicleFleet({
         speed: car.speed,
         steerInput: cornerSteer,
         braking: braking || car.speed < 0.25,
+        nightAmount,
       });
 
       const posSnap = { x: car.x, z: car.z };
@@ -514,6 +530,7 @@ const CityEnvironment = memo(function CityEnvironment({
   onClockTick,
 }) {
   const pedPositionsRef = useRef([]);
+  const robotPositionsRef = useRef([]);
   const trafficPositionsRef = useRef([]);
 
   const [brickMap, brickBump, brickRough, carbonMap, carbonNorm] = useTexture([
@@ -546,6 +563,7 @@ const CityEnvironment = memo(function CityEnvironment({
   const timeRef = useRef(15.5);
   const sunLightRef = useRef();
   const hemiLightRef = useRef();
+  const ambientLightRef = useRef();
   const fogRef = useRef();
   const skyPosRef = useRef(new THREE.Vector3(60, 40, 30));
   const [nightAmountState, setNightAmountState] = React.useState(0.15);
@@ -557,17 +575,17 @@ const CityEnvironment = memo(function CityEnvironment({
     () => [
       {
         tex: createBillboardTexture('SHADOW PROTOCOL', 'BUILD. SECURE. INNOVATE. // PRASAD THORAT', '#00f5d4'),
-        pos: [0, 9.5, -40],
-        rotY: 0,
+        pos: [10.8, 9.5, -40],
+        rotY: -0.22,
       },
       {
         tex: createBillboardTexture('PHISHGUARD AI', '14-FEATURE OFFLINE PHISHING DEFENSE', '#a855f7'),
-        pos: [-45, 9.5, -8],
+        pos: [-37.5, 9.5, -14],
         rotY: Math.PI / 2,
       },
       {
         tex: createBillboardTexture('IEEE OCIT 2026', 'UNDERWATER OBSTACLE ANN RESEARCH', '#38bdf8'),
-        pos: [45, 9.5, -8],
+        pos: [37.5, 9.5, -14],
         rotY: -Math.PI / 2,
       },
     ],
@@ -607,16 +625,19 @@ const CityEnvironment = memo(function CityEnvironment({
 
     if (sunLightRef.current) {
       sunLightRef.current.position.copy(skyPosRef.current);
-      sunLightRef.current.intensity = THREE.MathUtils.lerp(2.2, 0.28, nightAmt);
+      sunLightRef.current.intensity = THREE.MathUtils.lerp(2.45, 0.72, nightAmt);
       sunLightRef.current.color.setHex(sunElev < 0.28 && sunElev > -0.1 ? 0xfdba74 : 0xf8fafc);
     }
     if (hemiLightRef.current) {
-      hemiLightRef.current.intensity = THREE.MathUtils.lerp(0.85, 0.36, nightAmt);
+      hemiLightRef.current.intensity = THREE.MathUtils.lerp(1.12, 0.68, nightAmt);
+    }
+    if (ambientLightRef.current) {
+      ambientLightRef.current.intensity = THREE.MathUtils.lerp(0.68, 0.45, nightAmt);
     }
     if (fogRef.current) {
-      const dayCol = new THREE.Color('#9ab8d3');
-      const duskCol = new THREE.Color('#3b2d4a');
-      const nightCol = new THREE.Color('#070c18');
+      const dayCol = new THREE.Color('#a8c7e3');
+      const duskCol = new THREE.Color('#473859');
+      const nightCol = new THREE.Color('#0f1a2e');
       const targetFog =
         nightAmt < 0.5
           ? dayCol.lerp(duskCol, nightAmt * 2)
@@ -654,11 +675,18 @@ const CityEnvironment = memo(function CityEnvironment({
         </Environment>
       )}
 
-      <hemisphereLight ref={hemiLightRef} args={['#bae6fd', '#1e293b', 0.8]} />
+      <ambientLight ref={ambientLightRef} intensity={0.62} color="#dcebff" />
+      <hemisphereLight ref={hemiLightRef} args={['#cfe9ff', '#334155', 1.05]} />
+      {nightAmountState > 0.22 && qualityPreset.interiorLightRange > 0 && (
+        <>
+          <pointLight position={[0, 7, -22]} intensity={80} distance={36} decay={1.2} color="#bae6fd" />
+          <pointLight position={[0, 7, 22]} intensity={80} distance={36} decay={1.2} color="#bae6fd" />
+        </>
+      )}
       <directionalLight
         ref={sunLightRef}
         position={[60, 75, 40]}
-        intensity={2.1}
+        intensity={2.4}
         castShadow={qualityPreset.shadows}
         shadow-mapSize={[qualityPreset.shadowMapSize, qualityPreset.shadowMapSize]}
         shadow-camera-left={-100}
@@ -796,15 +824,16 @@ const CityEnvironment = memo(function CityEnvironment({
         qualityPreset={qualityPreset}
       />
 
-      {/* Certification Hall Forecourt & Interior Holographic Gallery */}
+      {/* Certification Hall Forecourt & Interior Holographic Gallery (clear center walkway to doors) */}
       <group>
         {floorCerts.slice(0, qualityPreset.maxCertFrames).map((cert, idx, list) => {
           const perRow = Math.min(6, Math.max(3, Math.ceil(list.length / 2)));
           const row = Math.floor(idx / perRow);
           const col = idx % perRow;
           const rowCount = row === 0 ? Math.min(perRow, list.length) : list.length - perRow;
-          const posX = (col - (rowCount - 1) / 2) * 4.3;
-          const posZ = -59 - row * 5.2;
+          const rawX = (col - (rowCount - 1) / 2) * 4.4;
+          const posX = rawX >= 0 ? rawX + 1.6 : rawX - 1.6;
+          const posZ = -56.5 - row * 4.2;
           return (
             <CertHologramFrame
               key={cert.id}
@@ -824,11 +853,21 @@ const CityEnvironment = memo(function CityEnvironment({
           playerPosRef={playerPosRef}
           playerVehicleInfoRef={playerVehicleInfoRef}
           pedPositionsRef={pedPositionsRef}
+          robotPositionsRef={robotPositionsRef}
           trafficPositionsRef={trafficPositionsRef}
           signalPhase={signalPhase}
+          nightAmount={nightAmountState}
           onTrafficTelemetry={onTrafficTelemetry}
         />
       </Suspense>
+
+      {/* Living Humanoid Street Patrol & Building Security Robots */}
+      <CityRobots
+        count={graphicsQuality === 'low' ? 6 : 11}
+        playerPosRef={playerPosRef}
+        playerVehicleInfoRef={playerVehicleInfoRef}
+        robotPositionsRef={robotPositionsRef}
+      />
 
       {/* Progressively Streamed Walking & Crosswalk-Aware Pedestrian NPCs */}
       <Suspense fallback={null}>

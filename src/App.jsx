@@ -37,6 +37,7 @@ export default function App() {
   const {
     profile,
     effectiveDistricts,
+    effectiveCityBuildings,
     effectiveAllBuildings,
     changeCertificateCategory,
   } = useProfile();
@@ -265,6 +266,8 @@ export default function App() {
         Math.abs((prev.yaw || 0) - (next.yaw || 0)) < 0.04 &&
         prev.stamina === next.stamina &&
         prev.inVehicle === next.inVehicle &&
+        prev.carFlying === next.carFlying &&
+        prev.altitude === next.altitude &&
         prev.speedKmh === next.speedKmh &&
         prev.currentZone === next.currentZone &&
         prevNearbyId === nextNearbyId &&
@@ -478,6 +481,7 @@ export default function App() {
       <CityMapModal
         open={showMap}
         districts={effectiveDistricts}
+        customBuildings={effectiveCityBuildings.filter((b) => b.isCustom)}
         telemetry={telemetry}
         completedMissions={completedMissions}
         onTeleport={handleTeleport}

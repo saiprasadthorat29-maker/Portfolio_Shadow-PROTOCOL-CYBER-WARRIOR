@@ -35,6 +35,7 @@ export function createBaselineProfile() {
     certificates: [...initialCertificates],
     achievements: [...ACHIEVEMENT_TIMELINE],
     buildings: {}, // { [buildingId]: { name, shortName, subtitle, color, stationLabel, stationMessage, lightBoost } }
+    customBuildings: [], // User-created walkable 3D buildings from Admin Panel
     resumeVersionNumber: 1,
     updatedAt: '2026-12-25T17:00:00.000Z',
     resumeVersions: [
@@ -57,6 +58,7 @@ function mergeWithDefaults(raw) {
     branding: { ...base.branding, ...(raw.branding || {}) },
     education: { ...base.education, ...(raw.education || {}) },
     buildings: { ...(raw.buildings || {}) },
+    customBuildings: Array.isArray(raw.customBuildings) ? raw.customBuildings : [],
   };
 }
 
@@ -244,8 +246,12 @@ export function ProfileProvider({ children }) {
 
   const effectiveCityBuildings = useMemo(() => {
     const overrides = activeSourceProfile.buildings || {};
-    return CITY_FILLER_BUILDINGS.map((b) => (overrides[b.id] ? { ...b, ...overrides[b.id] } : b));
-  }, [activeSourceProfile.buildings]);
+    const combined = [
+      ...CITY_FILLER_BUILDINGS,
+      ...(Array.isArray(activeSourceProfile.customBuildings) ? activeSourceProfile.customBuildings : []),
+    ];
+    return combined.map((b) => (overrides[b.id] ? { ...b, ...overrides[b.id] } : b));
+  }, [activeSourceProfile.buildings, activeSourceProfile.customBuildings]);
 
   const effectiveProfile = useMemo(
     () => ({

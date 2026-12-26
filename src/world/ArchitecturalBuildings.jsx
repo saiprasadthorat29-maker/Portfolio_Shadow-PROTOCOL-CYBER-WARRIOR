@@ -6,6 +6,7 @@ import { CuboidCollider, RigidBody } from '@react-three/rapier';
 import { ALL_BUILDINGS } from '../data/districts';
 import { getDoorState } from './buildingRegistry';
 import BuildingInteriors from './BuildingInteriors';
+import { InteriorServiceRobot } from './CityRobots';
 import { createBillboardTexture, createSkyscraperFacadeTextures } from './textures';
 import { QUALITY_PRESETS } from './qualityConfig';
 
@@ -315,6 +316,7 @@ function WalkableInteriorBuilding({
             </mesh>
 
             <BuildingInteriors building={d} sign={sign} />
+            <InteriorServiceRobot color={d.color} radiusX={Math.min(2.8, w * 0.22)} zCenter={Math.min(2.4, depth * 0.14)} />
 
             {mountLight && (
               <pointLight
@@ -341,33 +343,33 @@ function WalkableInteriorBuilding({
           <CuboidCollider args={[w / 2, lobbyH / 2, wallT / 2]} position={[0, lobbyH / 2, -depth / 2 + wallT / 2]} />
           <mesh position={[0, lobbyH / 2, -depth / 2 + wallT / 2]} castShadow receiveShadow userData={{ camCollider: true }}>
             <boxGeometry args={[w, lobbyH, wallT]} />
-            <meshStandardMaterial color="#25334a" metalness={0.35} roughness={0.45} />
+            <meshStandardMaterial color="#334563" metalness={0.35} roughness={0.45} />
           </mesh>
 
           {/* Left & Right glass curtain walls */}
           <CuboidCollider args={[wallT / 2, lobbyH / 2, depth / 2]} position={[-w / 2 + wallT / 2, lobbyH / 2, 0]} />
           <mesh position={[-w / 2 + wallT / 2, lobbyH / 2, 0]} castShadow receiveShadow userData={{ camCollider: true }}>
             <boxGeometry args={[wallT, lobbyH, depth]} />
-            <meshStandardMaterial color="#14233b" metalness={0.75} roughness={0.2} transparent opacity={0.82} />
+            <meshStandardMaterial color="#243652" metalness={0.65} roughness={0.22} transparent opacity={0.84} />
           </mesh>
 
           <CuboidCollider args={[wallT / 2, lobbyH / 2, depth / 2]} position={[w / 2 - wallT / 2, lobbyH / 2, 0]} />
           <mesh position={[w / 2 - wallT / 2, lobbyH / 2, 0]} castShadow receiveShadow userData={{ camCollider: true }}>
             <boxGeometry args={[wallT, lobbyH, depth]} />
-            <meshStandardMaterial color="#14233b" metalness={0.75} roughness={0.2} transparent opacity={0.82} />
+            <meshStandardMaterial color="#243652" metalness={0.65} roughness={0.22} transparent opacity={0.84} />
           </mesh>
 
           {/* Front Left & Right Wall Piers flanking animated doors */}
           <CuboidCollider args={[sideW / 2, lobbyH / 2, wallT / 2]} position={[-(doorW / 2 + sideW / 2), lobbyH / 2, depth / 2 - wallT / 2]} />
           <mesh position={[-(doorW / 2 + sideW / 2), lobbyH / 2, depth / 2 - wallT / 2]} castShadow receiveShadow userData={{ camCollider: true }}>
             <boxGeometry args={[sideW, lobbyH, wallT]} />
-            <meshStandardMaterial color="#17243b" metalness={0.7} roughness={0.25} />
+            <meshStandardMaterial color="#273a57" metalness={0.6} roughness={0.26} />
           </mesh>
 
           <CuboidCollider args={[sideW / 2, lobbyH / 2, wallT / 2]} position={[doorW / 2 + sideW / 2, lobbyH / 2, depth / 2 - wallT / 2]} />
           <mesh position={[doorW / 2 + sideW / 2, lobbyH / 2, depth / 2 - wallT / 2]} castShadow receiveShadow userData={{ camCollider: true }}>
             <boxGeometry args={[sideW, lobbyH, wallT]} />
-            <meshStandardMaterial color="#17243b" metalness={0.7} roughness={0.25} />
+            <meshStandardMaterial color="#273a57" metalness={0.6} roughness={0.26} />
           </mesh>
 
           {/* Door Header Lintel */}

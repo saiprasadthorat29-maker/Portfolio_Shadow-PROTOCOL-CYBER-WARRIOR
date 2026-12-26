@@ -344,7 +344,13 @@ export default function AdminDashboardModal({ open, onClose }) {
               )}
 
               {activeTab === 'buildings' && (
-                <BuildingsCrudManager allBuildings={effectiveAllBuildings} profile={profile} onApplyChange={applyCrudMutation} busy={busy} />
+                <BuildingsCrudManager
+                  allBuildings={effectiveAllBuildings}
+                  profile={profile}
+                  onApplyChange={applyCrudMutation}
+                  onRequestDelete={setDeleteConfirm}
+                  busy={busy}
+                />
               )}
 
               {activeTab === 'backups' && (

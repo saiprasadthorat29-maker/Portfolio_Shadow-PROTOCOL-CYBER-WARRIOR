@@ -115,12 +115,12 @@ const OpenWorldCanvas = memo(function OpenWorldCanvas({
           frameloop={paused && assetsReady ? 'demand' : 'always'}
           shadows={preset.shadows}
           dpr={dprRange}
-          camera={{ fov: 58, near: 0.2, far: qKey === 'low' ? 220 : qKey === 'medium' ? 270 : 340, position: [0, 4, 16] }}
+          camera={{ fov: 58, near: 0.2, far: qKey === 'low' ? 220 : qKey === 'medium' ? 270 : 340, position: [0, 4.5, 16] }}
           gl={{
             antialias: qKey === 'high' || qKey === 'ultra',
             powerPreference: 'high-performance',
             toneMapping: THREE.ACESFilmicToneMapping,
-            toneMappingExposure: 1.08,
+            toneMappingExposure: 1.24,
           }}
         >
           <AdaptiveDpr pixelated />

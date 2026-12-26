@@ -6,6 +6,7 @@ import { MISSIONS } from '../data/portfolioData';
 export default function CityMapModal({
   open,
   districts = DISTRICTS,
+  customBuildings = [],
   telemetry,
   completedMissions,
   onTeleport,
@@ -73,6 +74,27 @@ export default function CityMapModal({
                 );
               })}
 
+              {/* Custom Admin Buildings */}
+              {customBuildings.map((b) => {
+                const bx = mapCoord(b.position[0]);
+                const bz = mapCoord(b.position[2]);
+                return (
+                  <g
+                    key={b.id}
+                    style={{ cursor: 'pointer' }}
+                    onClick={() => {
+                      onTeleport(b.id);
+                      onClose();
+                    }}
+                  >
+                    <rect x={bx - 6} y={bz - 6} width="12" height="12" rx="3" fill={b.color} stroke="#040812" strokeWidth="1.5" />
+                    <text x={bx} y={bz - 10} fontSize="8.5" fontWeight="700" fill={b.color} textAnchor="middle" fontFamily="JetBrains Mono, monospace">
+                      [+] {b.shortName}
+                    </text>
+                  </g>
+                );
+              })}
+
               {/* Player Location */}
               <g transform={`translate(${mapCoord(telemetry.x)}, ${mapCoord(telemetry.z)}) rotate(${(-telemetry.yaw * 180) / Math.PI})`}>
                 <polygon points="0,-10 7,8 0,4 -7,8" fill="#00f5d4" stroke="#ffffff" strokeWidth="1.2" />
@@ -120,6 +142,37 @@ export default function CityMapModal({
                 </button>
               );
             })}
+            {customBuildings.map((b) => (
+              <button
+                key={b.id}
+                onClick={() => {
+                  onTeleport(b.id);
+                  onClose();
+                }}
+                style={{
+                  textAlign: 'left',
+                  padding: '10px 12px',
+                  borderRadius: 10,
+                  background: 'rgba(11, 18, 34, 0.9)',
+                  border: `1px solid ${b.color}44`,
+                  color: '#eef6ff',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 10,
+                }}
+              >
+                <div>
+                  <div className="sp-font-mono" style={{ fontSize: 10.5, color: b.color }}>
+                    [CUSTOM] {b.style?.toUpperCase()}
+                  </div>
+                  <div style={{ fontWeight: 700, fontSize: 13.5 }}>{b.name}</div>
+                  <div style={{ fontSize: 11.5, color: '#9ab0c9' }}>{b.subtitle}</div>
+                </div>
+                <Navigation size={15} color={b.color} />
+              </button>
+            ))}
           </div>
         </div>
       </div>

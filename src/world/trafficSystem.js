@@ -143,11 +143,12 @@ export function sampleLoopAtDistance(loop, s) {
   return { x, z, yaw, turnDelta, isCorner: a.isCorner || b.isCorner };
 }
 
-// 6 Continuous Right-Hand-Drive Closed City Routes covering every major street & avenue
+// 6 Continuous Right-Hand-Drive Closed City Routes with varied vehicle types & vibrant paints
 export const CITY_TRAFFIC_ROUTES = [
-  // Route 0: Outer Grand Perimeter Loop (East on South Ring -> North on East Ave -> West on North Ring -> South on West Ave)
+  // Route 0: Outer Grand Perimeter Loop (Sleek Cyan Coupe)
   {
     id: 'outer-grand',
+    variant: 'coupe',
     paint: '#0ea5e9',
     baseSpeed: 12.8,
     startDist: 25,
@@ -158,10 +159,11 @@ export const CITY_TRAFFIC_ROUTES = [
       [-48, -99],
     ]),
   },
-  // Route 1: East Midtown Loop (South on Central -> East on Central -> North on East Ave -> West on North Midtown)
+  // Route 1: East Midtown Loop (Cobalt Security Cruiser SUV)
   {
     id: 'east-midtown',
-    paint: '#1e293b',
+    variant: 'cruiser',
+    paint: '#1d4ed8',
     baseSpeed: 11.8,
     startDist: 10,
     loop: buildRoundedClosedLoop([
@@ -171,10 +173,11 @@ export const CITY_TRAFFIC_ROUTES = [
       [48, -48],
     ]),
   },
-  // Route 2: West Cyber District Loop (South on West Ave -> East on Central -> North on Central -> West on North Midtown)
+  // Route 2: West Cyber District Loop (Emerald Sports Coupe — zero red paint)
   {
     id: 'west-cyber',
-    paint: '#475569',
+    variant: 'coupe',
+    paint: '#10b981',
     baseSpeed: 11.4,
     startDist: 55,
     loop: buildRoundedClosedLoop([
@@ -184,11 +187,12 @@ export const CITY_TRAFFIC_ROUTES = [
       [4.2, -48],
     ]),
   },
-  // Route 3: South University East Loop (South on Central -> East on South Midtown -> North on East Ave -> West on Central)
+  // Route 3: South University East Loop (Autonomous Teal Shuttle Van)
   {
     id: 'south-university',
-    paint: '#334155',
-    baseSpeed: 12.2,
+    variant: 'shuttle',
+    paint: '#0f766e',
+    baseSpeed: 11.6,
     startDist: 35,
     loop: buildRoundedClosedLoop([
       [-4.2, -4.2],
@@ -197,11 +201,12 @@ export const CITY_TRAFFIC_ROUTES = [
       [48, -4.2],
     ]),
   },
-  // Route 4: Southwest Tech Loop (South on West Ave -> East on South Midtown -> North on Central -> West on Central)
+  // Route 4: Southwest Tech Loop (Amber Interceptor Cruiser)
   {
     id: 'southwest-tech',
-    paint: '#0284c7',
-    baseSpeed: 11.6,
+    variant: 'cruiser',
+    paint: '#d97706',
+    baseSpeed: 12.0,
     startDist: 80,
     loop: buildRoundedClosedLoop([
       [-48, -4.2],
@@ -210,10 +215,11 @@ export const CITY_TRAFFIC_ROUTES = [
       [4.2, -4.2],
     ]),
   },
-  // Route 5: North Express Ring (South on West Ave -> East on North Midtown -> North on East Ave -> West on North Ring)
+  // Route 5: North Express Ring (Electric Indigo Sports Coupe)
   {
     id: 'north-express',
-    paint: '#0f172a',
+    variant: 'coupe',
+    paint: '#6366f1',
     baseSpeed: 13.0,
     startDist: 45,
     loop: buildRoundedClosedLoop([
