@@ -21,7 +21,7 @@ export async function GET(request) {
 
     return Response.json({
       authenticated: Boolean(session),
-      adminUser: session ? { email: session.email || 'admin', via: session.via || 'passcode' } : null,
+      adminUser: session ? { via: session.via || 'passcode' } : null,
       capabilities: {
         passcodeConfigured: Boolean(process.env.ADMIN_PASSCODE),
         supabaseAuthConfigured: Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_PUBLISHABLE_KEY),
@@ -91,7 +91,7 @@ export async function POST(request) {
             return Response.json(
               {
                 error:
-                  'Supabase email not confirmed yet — check your inbox (saiprasadthorat29@gmail.com) and click the confirmation link, or sign in with your Admin Passcode directly.',
+                  'Supabase email not confirmed yet — check your inbox or sign in with your Admin Password directly.',
               },
               { status: 401 }
             );
@@ -125,7 +125,7 @@ export async function POST(request) {
       if (!verifyPasscode(secret)) {
         return Response.json({ error: 'Invalid admin passcode.' }, { status: 401 });
       }
-      const cookie = makeSessionCookie({ via: 'passcode', email: 'saiprasadthorat29@gmail.com' }, isHttps);
+      const cookie = makeSessionCookie({ via: 'passcode' }, isHttps);
       return Response.json(
         { ok: true, authenticated: true, via: 'passcode' },
         {

@@ -74,7 +74,6 @@ export function sanitizeAdminStateForClient(adminState) {
       connected: Boolean(li.connected),
       memberSub: li.memberSub || null,
       name: li.name || null,
-      email: li.email || null,
       picture: li.picture || null,
       locale: li.locale || null,
       scopesGranted: li.scopesGranted || [],
